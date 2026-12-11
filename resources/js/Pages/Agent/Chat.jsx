@@ -9,7 +9,7 @@ import MessageRow from '@/Components/Agent/MessageRow';
 import PendingActionCard from '@/Components/Agent/PendingActionCard';
 import { Toast, ThinkingIndicator, DaySeparator, EmptyState } from '@/Components/Agent/ChatFeedback';
 import { IcoBot, IcoPlus } from '@/Components/Agent/icons';
-import { useToast } from '@/Components/Agent/hooks';
+import { useToast } from '@/Components/Agent/Hooks';
 
 export default function Chat({ conversations = [], activeConversation = null, messages = [], pendingActions = [] }) {
   const [sending, setSending] = useState(false);
