@@ -1,7 +1,12 @@
 
-export function fmtMAD(n, digits = 0) {
+/**
+ * تنسيق مبالغ MAD: يعرض الرقم كما هو مع فاصله العشرية (حتى خانتين).
+ * الأعداد الصحيحة تبقى بدون خانات عشرية — لا تُقرَّب إلى الأعلى أبداً.
+ * digits = أقصى عدد خانات عشرية (الافتراضي 2 لأن قاعدة البيانات decimal(15,2)).
+ */
+export function fmtMAD(n, digits = 2) {
   return Number(n || 0).toLocaleString('ar-MA', {
-    minimumFractionDigits: digits,
+    minimumFractionDigits: 0,
     maximumFractionDigits: digits,
   });
 }

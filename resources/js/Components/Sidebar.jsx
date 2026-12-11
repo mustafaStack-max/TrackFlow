@@ -155,7 +155,7 @@ const ICONS = {
  * HELPER FUNCTIONS
  * ================================================================== */
 const formatMAD = (value) =>
-    `${Number(value || 0).toLocaleString('ar-MA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} MAD`;
+    `${Number(value || 0).toLocaleString('ar-MA', { minimumFractionDigits: 0, maximumFractionDigits: 2 })} MAD`;
 
 const getInitials = (name) =>
     String(name).trim().split(/\s+/).slice(0, 2).map((n) => n[0]).join('').toUpperCase() || 'U';
