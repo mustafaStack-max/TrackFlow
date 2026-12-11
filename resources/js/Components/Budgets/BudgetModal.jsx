@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useForm } from '@inertiajs/react';
 import { COLORS as C, FONT as F } from '@/shared/lib/theme';
 import { fmtMAD } from '@/shared/lib/format';
+import CategoryPicker from '@/shared/ui/CategoryPicker';
 
 const IcoClose = (p) => (<svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" {...p}><path d="M5 5l10 10M15 5L5 15" strokeLinecap="round" /></svg>);
 const IcoSparkle = (p) => (<svg width="12" height="12" viewBox="0 0 20 20" fill="currentColor" {...p}><path d="M10 1l2 6 6 2-6 2-2 6-2-6-6-2 6-2z" /></svg>);
@@ -90,22 +91,20 @@ export default function BudgetModal({ open, onClose, budget, categories = [] }) 
                 </div>
 
                 <form onSubmit={submit} className="flex flex-col gap-4 p-5">
-                    {/* التصنيف */}
+                    {/* التصنيف — ★ منتقي ذكي (بحث + ترتيب بالاستعمال) بدل select الأصلي */}
                     {!isEdit && (
                         <div className="flex flex-col gap-1.5">
                             <label className={`${F.mono} text-[0.6rem] tracking-[2px] uppercase`} style={{ color: C.t4 }}>
                                 // التصنيف
                             </label>
-                            <select value={data.category_id}
-                                onChange={(e) => { setData('category_id', e.target.value); setSuggestion(null); }}
-                                className={`${F.ar} border px-3 py-2.5 text-[0.82rem] outline-none`}
-                                style={{ background: C.card2, borderColor: errors.category_id ? C.red : C.b, color: C.t1 }}>
-                                <option value="">اختر تصنيفًا...</option>
-                                {categories.map((c) => (
-                                    <option key={c.id} value={c.id}>{c.name}</option>
-                                ))}
-                            </select>
-                            {errors.category_id && <span className={`${F.mono} text-[0.62rem]`} style={{ color: C.red }}>{errors.category_id}</span>}
+                            <CategoryPicker
+                                value={data.category_id}
+                                onChange={(id) => { setData('category_id', id); setSuggestion(null); }}
+                                categories={categories}
+                                error={errors.category_id}
+                                placeholder="اختر فئة... أو اتركه فارغًا لميزانية شاملة"
+                                allowClear
+                            />
 
                             {data.category_id && (
                                 <button type="button" onClick={fetchSuggestion} disabled={suggesting}

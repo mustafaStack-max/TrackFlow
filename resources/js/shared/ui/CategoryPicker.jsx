@@ -13,6 +13,8 @@
  *  4) لوحة مفاتيح كاملة: أسهم/Enter/Esc — اليد لا تترك لوحة المفاتيح.
  *  5) إنشاء فئة جديدة inline إن لم توجد — بلا مغادرة النافذة أو فقدان
  *     ما كتبته (preserveState).
+ *  6) allowClear: زر مسح بجوار المختار حيث يُسمح بلا فئة
+ *     (مثل نافذة الميزانية: إلغاء الفئة = ميزانية شاملة).
  *
  * الأداء:
  *  - الإحصاءات (usage_90d / last_used_at) تُحسب في استعلام واحد في الخلفية.
@@ -62,7 +64,7 @@ const IcoChevron = (p) => (<svg width="12" height="12" viewBox="0 0 20 20" fill=
 
 /* ================================================================== */
 
-function CategoryPicker({ value, onChange, categories = [], error, placeholder = 'اختر فئة' }) {
+function CategoryPicker({ value, onChange, categories = [], error, placeholder = 'اختر فئة', allowClear = false }) {
     const [open, setOpen] = useState(false);
     const [query, setQuery] = useState('');
     const [active, setActive] = useState(0);
@@ -243,7 +245,24 @@ function CategoryPicker({ value, onChange, categories = [], error, placeholder =
                         <span className="truncate">{placeholder}</span>
                     )}
                 </span>
-                <IcoChevron style={{ color: C.t3, transform: open ? 'rotate(180deg)' : 'none', transition: 'transform .15s' }} />
+                <span className="flex items-center gap-1.5 shrink-0">
+                    {/* مسح الاختيار — لسماح بالميزانية الشاملة بلا فئة */}
+                    {allowClear && selected && (
+                        <span
+                            role="button"
+                            tabIndex={-1}
+                            aria-label="مسح الاختيار"
+                            onClick={(e) => { e.stopPropagation(); onChange(''); }}
+                            onMouseEnter={(e) => { e.currentTarget.style.color = C.red; }}
+                            onMouseLeave={(e) => { e.currentTarget.style.color = C.t3; }}
+                            className="flex h-4 w-4 items-center justify-center transition-colors"
+                            style={{ color: C.t3 }}
+                        >
+                            <svg width="10" height="10" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2"><path d="M5 5l10 10M15 5L5 15" strokeLinecap="round" /></svg>
+                        </span>
+                    )}
+                    <IcoChevron style={{ color: C.t3, transform: open ? 'rotate(180deg)' : 'none', transition: 'transform .15s' }} />
+                </span>
             </button>
 
             {error && <div className={`${F.mono} text-[0.68rem] mt-1`} style={{ color: C.red }}>{error}</div>}

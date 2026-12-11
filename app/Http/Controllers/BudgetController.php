@@ -35,14 +35,18 @@ class BudgetController extends Controller
             'month' => $anchor->format('Y-m'),
             'budgets' => $summary['items'],
             'totals' => $summary['totals'],
-            'categories' => Category::where('user_id', $user->id)
-                ->orWhere('is_system', true)
-                ->get(['id', 'name', 'icon', 'color_hex'])
+            /* ★ نفس استعلام المنتقي الذكي (PR #2): فئات المستخدم + النظامية
+             * مع usage_90d و last_used_at في استعلام واحد — تغذي الترتيب
+             * الذكي وشرائح "الأكثر استعمالًا" في منتقي فئة الميزانية. */
+            'categories' => Category::forUserWithUsage($user)
+                ->orderBy('name')
+                ->get(['id', 'name', 'color_hex'])
                 ->map(fn ($c) => [
                     'id' => $c->id,
                     'name' => $c->name,
-                    'icon' => $c->icon,
                     'color_hex' => $c->color_hex,
+                    'usage_90d' => (int) $c->usage_90d,
+                    'last_used_at' => $c->last_used_at,
                 ]),
         ]);
     }
