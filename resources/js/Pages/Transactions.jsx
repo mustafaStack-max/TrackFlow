@@ -4,6 +4,7 @@ import { Head, useForm } from '@inertiajs/react';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { COLORS as C, FONT as F } from '@/shared/lib/theme';
 import { fmtMAD } from '@/shared/lib/format';
+import CategoryPicker from '@/shared/ui/CategoryPicker';
 
 const PAGE_SIZE = 12;
 const PAYMENT_METHODS = [
@@ -103,7 +104,8 @@ export default function Transactions({ transactions = [], categories = [], accou
         reset();
         setData({
             type: 'expense',
-            category_id: categories[0]?.id ?? '',
+            /* ★ لا فئة افتراضية عشوائية — المنتقي الذكي يجعل الاختيار ١-٢ لمسة */
+            category_id: '',
             account_id: accounts[0]?.id ?? '',
             amount: '',
             description: '',
@@ -363,11 +365,12 @@ export default function Transactions({ transactions = [], categories = [], accou
                                 <div className="grid grid-cols-2 gap-3">
                                     <div>
                                         <label className={`${F.mono} text-[0.65rem] tracking-[2px] uppercase block mb-1.5`} style={{ color: C.t3 }}>// الفئة</label>
-                                        <select value={data.category_id} onChange={(e) => setData('category_id', e.target.value)} className={inputCls} style={inputStyle} required>
-                                            <option value="" disabled>اختر فئة</option>
-                                            {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                                        </select>
-                                        <Err msg={errors.category_id} />
+                                        <CategoryPicker
+                                            categories={categories}
+                                            value={data.category_id}
+                                            onChange={(id) => setData('category_id', id)}
+                                            error={errors.category_id}
+                                        />
                                     </div>
                                     <div>
                                         <label className={`${F.mono} text-[0.65rem] tracking-[2px] uppercase block mb-1.5`} style={{ color: C.t3 }}>// الحساب</label>

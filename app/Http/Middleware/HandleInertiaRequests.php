@@ -62,11 +62,8 @@ class HandleInertiaRequests extends Middleware
                 : [],
 
                 'quickAdd' => fn () => $request->user() ? [
-                'categories' => Category::where(function ($q) use ($request) {
-                        $q->where('user_id', $request->user()->id)
-                          ->orWhere('is_system', true);
-                    })
-                    ->orderByDesc('is_system')
+                /* ★ إحصاءات الاستخدام تُغذي ترتيب المنتقي الذكي (الأكثر استعمالًا أولًا) */
+                'categories' => Category::forUserWithUsage($request->user())
                     ->orderBy('name')
                     ->get(['id', 'name', 'color_hex']),
                 'accounts' => $request->user()->accounts()

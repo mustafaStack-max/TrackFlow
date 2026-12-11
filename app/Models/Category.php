@@ -32,4 +32,29 @@ class Category extends Model
     {
         return $this->hasMany(Budget::class);
     }
+
+    /**
+     * ★ فئات المستخدم + النظامية مع إحصاءات الاستخدام في استعلام واحد
+     *
+     * تُستخدم في منتقي الفئات الذكي (CategoryPicker):
+     * - usage_90d   : عدد معاملات المستخدم على الفئة في آخر 90 يومًا (التكرار)
+     * - last_used_at: آخر مرة استعملها المستخدم (الحداثة)
+     *
+     * التقييد بمعاملات المستخدم نفسه مهم للفئات النظامية المشتركة
+     * بين كل المستخدمين — وإلا تحسب معاملات الغير.
+     */
+    public function scopeForUserWithUsage($query, User $user)
+    {
+        return $query
+            ->where(function ($q) use ($user) {
+                $q->where('is_system', true)->orWhere('user_id', $user->id);
+            })
+            ->withCount(['transactions as usage_90d' => function ($q) use ($user) {
+                $q->where('transactions.user_id', $user->id)
+                    ->where('transaction_date', '>=', now()->subDays(90));
+            }])
+            ->withMax(['transactions as last_used_at' => function ($q) use ($user) {
+                $q->where('transactions.user_id', $user->id);
+            }], 'transaction_date');
+    }
 }
