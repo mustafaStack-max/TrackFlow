@@ -28,11 +28,8 @@ public function index(Request $request)
     return Inertia::render('Transactions', [
         'transactions' => $transactions,
 
-        /* ★ الخاصة بالمستخدم + النظامية معًا */
-        'categories' => Category::where(function ($q) use ($user) {
-                $q->where('user_id', $user->id)->orWhere('is_system', true);
-            })
-            ->orderByDesc('is_system')   // النظامية أولًا
+        /* ★ الخاصة بالمستخدم + النظامية، مع إحصاءات الاستخدام للمنتقي الذكي */
+        'categories' => Category::forUserWithUsage($user)
             ->orderBy('name')
             ->get(['id', 'name', 'color_hex', 'icon', 'is_system']),
 
