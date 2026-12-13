@@ -201,16 +201,17 @@ class DashboardService
         Carbon $since,
         Carbon $until
     ) {
-        return $user->transactions()
+        /* ★ المعاملات + التحويلات معًا — كلاهما حركة مال حقيقية.
+           التحويل يظهر بنوع transfer ولا يدخل أي إحصاء دخل/مصروف (العزل محفوظ). */
+        $recentTx = $user->transactions()
             ->with([
                 'category' => fn ($query) => $query->withTrashed(),
                 'account' => fn ($query) => $query->withTrashed(),
             ])
             ->whereBetween('transaction_date', [$since, $until])
-            ->orderByDesc('transaction_date')
-            ->limit(10)
             ->get()
             ->map(fn ($transaction) => [
+                'sort_date' => $transaction->transaction_date,
                 'id' => $transaction->id,
                 'description' => $transaction->description,
                 'type' => $transaction->type,
@@ -219,7 +220,28 @@ class DashboardService
                 'category_color' => $transaction->category?->color_hex ?? '#5a8068',
                 'date' => $transaction->transaction_date?->format('d/m/Y'),
                 'amount' => round((float) $transaction->amount, 2),
-            ])
+            ]);
+
+        $recentTransfers = $user->transfers()
+            ->with(['fromAccount', 'toAccount'])
+            ->whereBetween('transfer_date', [$since, $until])
+            ->get()
+            ->map(fn ($transfer) => [
+                'sort_date' => $transfer->transfer_date,
+                'id' => 'tr-'.$transfer->id,
+                'description' => $transfer->description ?: 'تحويل بين الحسابات',
+                'type' => 'transfer',
+                'account' => ($transfer->fromAccount?->name ?? '؟').' ← '.($transfer->toAccount?->name ?? '؟'),
+                'category' => 'تحويل',
+                'category_color' => '#00d4ff',
+                'date' => $transfer->transfer_date?->format('d/m/Y'),
+                'amount' => round((float) $transfer->amount, 2),
+            ]);
+
+        return $recentTx->merge($recentTransfers)
+            ->sortByDesc('sort_date')
+            ->take(10)
+            ->map(fn ($row) => collect($row)->except('sort_date')->all())
             ->values();
     }
 }

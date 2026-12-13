@@ -29,14 +29,19 @@ function CategoryCell({ category, color }) {
 }
 
 function AmountCell({ type, amount }) {
-  const isIncome = type === 'income';
+  const map = {
+    income: { sign: '+', color: C.green },
+    expense: { sign: '-', color: C.red },
+    transfer: { sign: '⇄', color: C.cyan },
+  };
+  const m = map[type] || { sign: '-', color: C.red };
 
   return (
     <span
       className={`${F.mono} text-[0.72rem] font-semibold`}
-      style={{ color: isIncome ? C.green : C.red }}
+      style={{ color: m.color }}
     >
-      {isIncome ? '+' : '-'}
+      {m.sign}
       {fmtMAD(amount)}
     </span>
   );

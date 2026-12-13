@@ -3,9 +3,12 @@
 namespace App\Providers;
 
 use Illuminate\Support\Facades\Vite;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 use App\Events\TransactionChanged;
 use App\Listeners\CheckBudgetThresholds;
+use App\Models\Transfer;
+use App\Policies\TransferPolicy;
 use Illuminate\Support\Facades\Event;
 
 
@@ -26,5 +29,8 @@ class AppServiceProvider extends ServiceProvider
     {
         Vite::prefetch(concurrency: 3);
         Event::listen(TransactionChanged::class, CheckBudgetThresholds::class);
+
+        /* ★ TransferPolicy — المسار يمر عبر Gate::authorize في المتحكم */
+        Gate::policy(Transfer::class, TransferPolicy::class);
     }
 }

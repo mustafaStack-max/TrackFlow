@@ -25,6 +25,7 @@ class DataExportService
             'accounts' => $user->accounts()->withTrashed()->get()->toArray(),
             'categories' => $user->categories()->withTrashed()->get()->toArray(),
             'transactions' => $user->transactions()->withTrashed()->get()->toArray(),
+            'transfers' => $user->transfers()->withTrashed()->get()->toArray(),
             'budgets' => $user->budgets()->withTrashed()->get()->toArray(),
             
             'notifications' => DB::table('notifications')

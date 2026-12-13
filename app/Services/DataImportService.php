@@ -22,6 +22,7 @@ class DataImportService
             $accountMap  = $this->importAccounts($user, $payload['accounts'] ?? []);
             
             $this->importTransactions($user, $payload['transactions'] ?? [], $accountMap, $categoryMap);
+            $this->importTransfers($user, $payload['transfers'] ?? [], $accountMap);
             $this->importBudgets($user, $payload['budgets'] ?? [], $categoryMap);
         });
     }
@@ -178,6 +179,43 @@ class DataImportService
             Transaction::updateOrCreate(
                 ['uuid' => $tx['uuid']],
                 $txData
+            );
+        }
+    }
+
+    /**
+     * ★ استيراد التحويلات — الربط عبر خريطة الحسابات القديمة→الجديدة.
+     * التحويلات لا تعيد حساب الأرصدة (تُستورد كما هي مثل المعاملات).
+     */
+    private function importTransfers(User $user, array $transfers, array $accountMap): void
+    {
+        foreach ($transfers as $tr) {
+            $tr = $this->normalizeKeys($tr);
+            $oldFrom = $tr['from_account_id'] ?? null;
+            $oldTo = $tr['to_account_id'] ?? null;
+
+            $newFrom = $accountMap[$oldFrom] ?? null;
+            $newTo = $accountMap[$oldTo] ?? null;
+
+            if (!$newFrom || !$newTo) {
+                Log::warning("Skipping transfer due to missing account relation: " . ($tr['description'] ?? 'unknown'));
+                continue;
+            }
+
+            $data = [
+                'user_id' => $user->id,
+                'from_account_id' => $newFrom,
+                'to_account_id' => $newTo,
+                'amount' => $tr['amount'] ?? 0,
+                'fee' => $tr['fee'] ?? 0,
+                'currency' => $tr['currency'] ?? 'MAD',
+                'description' => $tr['description'] ?? null,
+                'transfer_date' => $tr['transfer_date'] ?? now(),
+            ];
+
+            \App\Models\Transfer::updateOrCreate(
+                ['uuid' => $tr['uuid']],
+                $data
             );
         }
     }

@@ -11,6 +11,7 @@ const NAV_GROUPS = [
         items: [
             { key: 'dashboard', label: 'لوحة التحكم', routeName: 'dashboard', icon: 'grid' },
             { key: 'transactions', label: 'المعاملات', routeName: 'transactions.index', icon: 'receipt', countKey: 'transactions' },
+            { key: 'transfers', label: 'التحويلات', routeName: 'transfers.index', icon: 'swap' },
             { key: 'accounts', label: 'الحسابات', routeName: 'accounts.index', icon: 'wallet', countKey: 'accounts' },
         ],
     },
@@ -50,6 +51,11 @@ const ICONS = {
         <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" {...p}>
             <path d="M5 2v16l2.5-1.5L10 18l2.5-1.5L15 18V2l-2.5 1.5L10 2 7.5 3.5 5 2z" strokeLinejoin="round" />
             <path d="M8 7h4M8 10.5h4" strokeLinecap="round" />
+        </svg>
+    ),
+    swap: (p) => (
+        <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" {...p}>
+            <path d="M3 7h12l-3-3M17 13H5l3 3" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
     ),
     wallet: (p) => (
