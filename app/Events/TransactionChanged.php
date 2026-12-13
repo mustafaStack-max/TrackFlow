@@ -11,7 +11,4 @@ class TransactionChanged
     use Dispatchable, SerializesModels;
 
     public function __construct(public Transaction $transaction) {}
-    protected $listen = [
-    \App\Events\TransactionChanged::class => [\App\Listeners\CheckBudgetThresholds::class],
-];
 }

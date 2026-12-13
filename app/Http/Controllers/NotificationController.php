@@ -2,48 +2,76 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\NotificationPresenter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
 class NotificationController extends Controller
 {
-    private const INDEX_LIMIT = 15;
+    private const MAX_LIMIT = 50;
 
+    /**
+     * ★ GET /notifications — JSON دائمًا (البولينغ والطلب الأولي).
+     * يدعم ?limit= (1..50) و?filter=unread.
+     */
     public function index(Request $request): JsonResponse
     {
-        $notifications = $request->user()
-            ->notifications()
-            ->latest()
-            ->limit(self::INDEX_LIMIT)
-            ->get()
-            ->map(fn ($notification) => [
-                'id' => $notification->id,
-                'message' => $notification->data['message'] ?? '',
-                'level' => $notification->data['level'] ?? 'info',
-                'created_at' => $notification->created_at?->diffForHumans(),
-                'read_at' => $notification->read_at,
-            ]);
+        $limit = min(self::MAX_LIMIT, max(1, (int) $request->integer('limit', 15)));
+        $filter = $request->string('filter')->value(); // all|unread
 
-        return response()->json($notifications);
+        $query = $request->user()->notifications()->latest();
+
+        if ($filter === 'unread') {
+            $query->whereNull('read_at');
+        }
+
+        return response()->json([
+            'notifications' => NotificationPresenter::presentCollection(
+                $query->limit($limit)->get()
+            ),
+            'unread_count' => $request->user()->unreadNotifications()->count(),
+            'server_time' => now()->toIso8601String(),
+        ]);
     }
 
-    public function readAll(Request $request): RedirectResponse
+    /**
+     * ★ POST /notifications/read-all — مزدوج السلوك:
+     * JSON لطلبات fetch الحديثة، redirect للتوافق مع أي استدعاء قديم.
+     */
+    public function readAll(Request $request): JsonResponse|RedirectResponse
     {
         $request->user()
             ->unreadNotifications()
             ->update(['read_at' => now()]);
 
+        if ($request->expectsJson()) {
+            return response()->json([
+                'ok' => true,
+                'unread_count' => 0,
+            ]);
+        }
+
         return back();
     }
 
-    public function read(Request $request, string $notificationId): RedirectResponse
+    /**
+     * ★ POST /notifications/{id}/read — مزدوج السلوك كذلك.
+     */
+    public function read(Request $request, string $notificationId): JsonResponse|RedirectResponse
     {
         $notification = $request->user()
             ->notifications()
             ->findOrFail($notificationId);
 
         $notification->markAsRead();
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'ok' => true,
+                'notification' => NotificationPresenter::present($notification),
+            ]);
+        }
 
         return back();
     }

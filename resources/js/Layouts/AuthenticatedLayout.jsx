@@ -1,8 +1,11 @@
 import { Head, router, usePage } from '@inertiajs/react';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Sidebar from '@/Components/Sidebar';
 import QuickAddTransaction from '@/Components/QuickAddTransaction';
 import { COLORS as C, FONT as F, getTheme, toggleTheme } from '@/shared/lib/theme';
+import useNotifications from '@/shared/hooks/useNotifications';
+import ToastStack from '@/shared/ui/ToastStack';
+import NotificationCenter from '@/shared/ui/NotificationCenter';
 
 const IcoSearch = (p) => (<svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" {...p}><circle cx="9" cy="9" r="6" /><path d="M13.5 13.5L18 18" strokeLinecap="round" /></svg>);
 const IcoBell = (p) => (<svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" {...p}><path d="M5 9a5 5 0 0 1 10 0c0 5 2 6 2 6H3s2-1 2-6" strokeLinejoin="round" /><path d="M8.5 17.5a1.7 1.7 0 0 0 3 0" strokeLinecap="round" /></svg>);
@@ -26,7 +29,6 @@ export default function AuthenticatedLayout({ children }) {
     /* ★ بيانات زر العملية السريعة (مشتركة من الـ Middleware) */
     const quick = props.quickAdd ?? { categories: [], accounts: [] };
 
-    const [notifications, setNotifications] = useState(props.notifications ?? []);
     const [theme, setTheme] = useState(getTheme());
     const [sidebarOpen, setSidebarOpen] = useState(false);
     const [notifOpen, setNotifOpen] = useState(false);
@@ -36,7 +38,6 @@ export default function AuthenticatedLayout({ children }) {
     const notifRef = useRef(null);
     const menuRef = useRef(null);
     const searchRef = useRef(null);
-    const unreadCount = notifications.filter(n => !n.read_at).length;
 
     /* ★ صوت تنبيه خفيف عند وصول إشعار جديد */
     const playNotifSound = () => {
@@ -55,54 +56,38 @@ export default function AuthenticatedLayout({ children }) {
         } catch (e) { /* ignore */ }
     };
 
-    /* ★ طلب إذن browser notifications */
+    /* ★ إذن المتصفح: عند أول تفاعل فقط — لا يُطلب فور تحميل الصفحة (كان يُحظر غالبًا) */
     useEffect(() => {
-        if ('Notification' in window && Notification.permission === 'default') {
+        if (!('Notification' in window) || Notification.permission !== 'default') return;
+        const ask = () => {
             Notification.requestPermission();
+            ['click', 'keydown'].forEach(ev => document.removeEventListener(ev, ask));
+        };
+        ['click', 'keydown'].forEach(ev => document.addEventListener(ev, ask, { once: false }));
+        return () => ['click', 'keydown'].forEach(ev => document.removeEventListener(ev, ask));
+    }, []);
+
+    /* ★ عند وصول إشعار جديد (كشف بالمعرّف): Toast + صوت + اهتزاز الجرس + إشعار متصفح */
+    const onNewNotification = useCallback((n) => {
+        /* Toast — آخر 3 فقط كي لا تغرق الشاشة */
+        setToasts(prev => (prev.some(t => t.id === n?.id) ? prev : [...prev.slice(-2), n]));
+        playNotifSound();
+        setBellShake(true);
+        setTimeout(() => setBellShake(false), 1200);
+        if ('Notification' in window && Notification.permission === 'granted' && document.hidden) {
+            try {
+                new Notification('TrackFlow', { body: n?.title || n?.message || 'لديك إشعار جديد', icon: '/favicon.ico' });
+            } catch { /* ignore */ }
         }
     }, []);
 
-    /* ★ Polling: فحص إشعارات جديدة كل 30 ثانية */
-    useEffect(() => {
-        let stopped = false;
-        const poll = async () => {
-            if (stopped) return;
-            try {
-                const res = await fetch(route('notifications.index'), {
-                    headers: { 'X-Inertia': 'false', 'Accept': 'application/json' },
-                    credentials: 'same-origin',
-                });
-                if (res.ok) {
-                    const data = await res.json();
-                    if (Array.isArray(data)) {
-                        const newUnread = data.filter(n => !n.read_at).length;
-                        const oldUnread = notifications.filter(n => !n.read_at).length;
-                        if (newUnread > oldUnread) {
-                            playNotifSound();
-                            setBellShake(true);
-                            setTimeout(() => setBellShake(false), 1200);
-                            if (Notification.permission === 'granted') {
-                                const latest = data[0];
-                                new Notification('TrackFlow', {
-                                    body: latest?.message ?? 'لديك إشعار جديد',
-                                    icon: '/favicon.ico',
-                                });
-                            }
-                        }
-                        setNotifications(data);
-                    }
-                }
-            } catch (e) { /* ignore */ }
-            if (!stopped) setTimeout(poll, 30000);
-        };
-        const t = setTimeout(poll, 30000);
-        return () => { stopped = true; clearTimeout(t); };
-    }, [notifications]);
+    /* ★ مركز الإشعارات الجديد (بولينغ تكيّفي + كشف بالمعرّف + Toast) */
+    const notif = useNotifications({ onNewNotification });
+    const [toasts, setToasts] = useState([]);
+    const dismissToast = useCallback((id) => setToasts(prev => prev.filter(t => t.id !== id)), []);
+    const unreadCount = notif.unreadCount;
 
-    useEffect(() => {
-        setNotifications(props.notifications ?? []);
-    }, [props.notifications]);
-
+    /* إغلاق القوائم عند النقر خارجها */
     useEffect(() => {
         const down = (e) => {
             if (notifRef.current && !notifRef.current.contains(e.target)) setNotifOpen(false);
@@ -112,6 +97,7 @@ export default function AuthenticatedLayout({ children }) {
         return () => document.removeEventListener('mousedown', down);
     }, []);
 
+    /* اختصارات لوحة المفاتيح: Ctrl+K بحث، Escape إغلاق كل القوائم */
     useEffect(() => {
         const onKey = (e) => {
             if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
@@ -129,27 +115,6 @@ export default function AuthenticatedLayout({ children }) {
         const next = toggleTheme();
         setTheme(next);
         window.location.reload();
-    };
-
-    const clearNotifications = () => {
-        router.post(route('notifications.readAll'), {}, {
-            preserveScroll: true,
-            preserveState: true,
-            onSuccess: () => {
-                setNotifications(notifications.map(n => ({ ...n, read_at: new Date().toISOString() })));
-                setNotifOpen(false);
-            },
-        });
-    };
-
-    const markAsRead = (id) => {
-        router.post(route('notifications.readOne', id), {}, {
-            preserveScroll: true,
-            preserveState: true,
-            onSuccess: () => {
-                setNotifications(notifications.map(n => n.id === id ? { ...n, read_at: new Date().toISOString() } : n));
-            },
-        });
     };
 
     const logout = () => { router.post(route('logout')); };
@@ -200,7 +165,7 @@ export default function AuthenticatedLayout({ children }) {
 
                     <div className="ms-auto flex items-center gap-1">
 
-                        {/* ★ الجرس — كما هو بدون أي تغيير */}
+                        {/* ★ الجرس + مركز الإشعارات الجديد */}
                         <div className="relative" ref={notifRef}>
                             <button type="button" aria-label="الإشعارات" title="الإشعارات" onClick={() => setNotifOpen(v => !v)}
                                 className={`relative flex h-9 w-9 items-center justify-center rounded-md transition-colors hover:bg-white/[0.06] ${bellShake ? 'bell-shake' : ''}`}
@@ -214,56 +179,19 @@ export default function AuthenticatedLayout({ children }) {
                                         </span>
                                         <span className="absolute top-0 left-0 h-4 w-4 animate-ping rounded-full" style={{ background: C.red, opacity: 0.35 }} />
                                     </>
-                                )}
+                )}
                             </button>
-                            {notifOpen && (
-                                <div className="absolute left-0 top-11 z-[300] w-[360px] border shadow-2xl" style={{ background: C.card, borderColor: C.bHot }}>
-                                    <div className="flex items-center justify-between border-b px-4 py-3" style={{ borderColor: C.b }}>
-                                        <div className="flex items-center gap-2">
-                                            <span className={`${F.mono} text-[0.62rem] tracking-[2px]`} style={{ color: C.green }}>// الإشعارات</span>
-                                            {unreadCount > 0 && (
-                                                <span className={`${F.mono} text-[0.55rem] border px-1.5 py-0.5 rounded-sm`}
-                                                    style={{ borderColor: `${C.red}44`, color: C.red, background: `${C.red}0d` }}>
-                                                    {unreadCount} جديد
-                                                </span>
-                                            )}
-                                        </div>
-                                        {notifications.length > 0 && (
-                                            <button type="button" onClick={clearNotifications}
-                                                className={`${F.ar} text-[0.68rem] font-semibold transition-colors hover:text-white`} style={{ color: C.t4 }}>
-                                                قراءة الكل
-                                            </button>
-                                        )}
-                                    </div>
-                                    {notifications.length === 0 ? (
-                                        <div className="px-6 py-10 text-center">
-                                            <div className={`${F.ar} text-[0.82rem] font-semibold`} style={{ color: C.t2 }}>لا توجد إشعارات جديدة</div>
-                                        </div>
-                                    ) : (
-                                        <div className="max-h-[380px] overflow-y-auto">
-                                            {notifications.slice(0, 15).map((n) => {
-                                                const isUnread = !n.read_at;
-                                                const isCritical = n.level === 'critical';
-                                                return (
-                                                    <button key={n.id} type="button" onClick={() => isUnread && markAsRead(n.id)}
-                                                        className="flex w-full gap-2.5 border-b px-4 py-3 text-start transition-colors hover:bg-white/[0.03] last:border-b-0"
-                                                        style={{ borderColor: C.b, background: isUnread ? `${isCritical ? C.red : C.green}08` : 'transparent' }}>
-                                                        <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full"
-                                                            style={{ background: isCritical ? C.red : (isUnread ? C.green : C.t4) }} />
-                                                        <div className="min-w-0 flex-1">
-                                                            <div className={`${F.ar} text-[0.75rem] leading-5`}
-                                                                style={{ color: isUnread ? C.t1 : C.t3, fontWeight: isUnread ? 600 : 400 }}>
-                                                                {n.message}
-                                                            </div>
-                                                            {n.created_at && <div className={`${F.mono} mt-1 text-[0.58rem]`} style={{ color: C.t4 }}>{n.created_at}</div>}
-                                                        </div>
-                                                    </button>
-                                                );
-                                            })}
-                                        </div>
-                                    )}
-                                </div>
-                            )}
+                            <NotificationCenter
+                                open={notifOpen}
+                                onClose={() => setNotifOpen(false)}
+                                items={notif.items}
+                                unreadCount={notif.unreadCount}
+                                hasMore={notif.hasMore}
+                                loadingMore={notif.loadingMore}
+                                loadMore={notif.loadMore}
+                                markOneRead={notif.markOneRead}
+                                markAllRead={notif.markAllRead}
+                            />
                         </div>
 
                         {/* ★ الثيم */}
@@ -316,6 +244,8 @@ export default function AuthenticatedLayout({ children }) {
                     </div>
                 </div>
             )}
+            {/* ★ إشعارات Toast منزلقة أسفل الشاشة */}
+            <ToastStack toasts={toasts} dismiss={dismissToast} />
         </div>
     );
 }
