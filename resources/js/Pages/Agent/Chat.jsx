@@ -7,17 +7,19 @@ import ConversationsSidebar from '@/Components/Agent/ConversationsSidebar';
 import ChatComposer from '@/Components/Agent/ChatComposer';
 import MessageRow from '@/Components/Agent/MessageRow';
 import PendingActionCard from '@/Components/Agent/PendingActionCard';
-import { Toast, ThinkingIndicator, DaySeparator, EmptyState } from '@/Components/Agent/ChatFeedback';
+import { ThinkingIndicator, DaySeparator, EmptyState } from '@/Components/Agent/ChatFeedback';
 import { IcoBot, IcoPlus } from '@/Components/Agent/icons';
-import { useToast } from '@/Components/Agent/Hooks';
+import { useToast as useLocalToast } from '@/Components/Agent/Hooks';
+import ToastCard from '@/shared/ui/ToastCard';
 
 export default function Chat({ conversations = [], activeConversation = null, messages = [], pendingActions = [] }) {
   const [sending, setSending] = useState(false);
   const [busyToken, setBusyToken] = useState(null);
   const [query, setQuery] = useState('');
   const scrollRef = useRef(null);
-  const flash = usePage().props.flash || {};
-  const [toast, setToast] = useToast(flash);
+  /* ★ توست محلي لأخطاء الإدخال في Composer — نجاح/فشل العمليات يعرضه
+     FlashToast العالمي في AuthenticatedLayout عبر flash الموحّد */
+  const [toast, setToast] = useLocalToast();
 
   useEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
@@ -48,7 +50,9 @@ export default function Chat({ conversations = [], activeConversation = null, me
   return (
     <AuthenticatedLayout>
       <Head title="المساعد المالي الذكي" />
-      <Toast toast={toast} />
+      <div className="pointer-events-none fixed top-5 left-1/2 z-[450] flex -translate-x-1/2">
+        <ToastCard toast={toast ? { id: 'chat', type: toast.success === false ? 'error' : 'success', message: toast.message, duration: 3600 } : null} onClose={() => setToast(null)} />
+      </div>
       <div className="flex flex-col gap-3">
         {/* الرأس */}
         <div className="overflow-hidden border" style={{ background: C.card, borderColor: C.b }}>

@@ -74,7 +74,6 @@ const IcoEdit = (p) => (<svg width="12" height="12" viewBox="0 0 20 20" fill="no
 const IcoDel = (p) => (<svg width="12" height="12" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" {...p}><path d="M4 6h12M8 6V4h4v2M5 6l1 11h8l1-11" strokeLinecap="round" strokeLinejoin="round"/></svg>);
 const IcoSearch = (p) => (<svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" {...p}><circle cx="9" cy="9" r="6"/><path d="M13.5 13.5L18 18" strokeLinecap="round"/></svg>);
 const IcoClose = (p) => (<svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" {...p}><path d="M5 5l10 10M15 5L5 15" strokeLinecap="round"/></svg>);
-const IcoCheck = (p) => (<svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" {...p}><path d="M6 10l2.5 2.5L14 7" strokeLinecap="round" strokeLinejoin="round"/></svg>);
 const IcoWarn = (p) => (<svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" {...p}><path d="M10 2l8 14H2L10 2z" strokeLinejoin="round"/><path d="M10 8v3M10 14v1" strokeLinecap="round"/></svg>);
 const IcoWallet = (p) => (<svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" {...p}><rect x="2" y="5" width="16" height="11" rx="1.5"/><path d="M2 8.5h16"/><circle cx="14.5" cy="12" r="1" fill="currentColor" stroke="none"/></svg>);
 const IcoTrendUp = (p) => (<svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" {...p}><path d="M3 15l5-5 3 3 6-7M13 6h4v4" strokeLinecap="round" strokeLinejoin="round"/></svg>);
@@ -85,8 +84,6 @@ function fmt(n) {
 }
 
 export default function Accounts({ accounts = [] }) {
-    const { message } = usePage().props;
-    const [toast, setToast] = useState(null);
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editingAccount, setEditingAccount] = useState(null);
     const [confirmDelete, setConfirmDelete] = useState(null);
@@ -125,13 +122,6 @@ export default function Accounts({ accounts = [] }) {
         color_hex: '#00e676',
     });
 
-    useEffect(() => {
-        if (message) {
-            setToast(message);
-            const t = setTimeout(() => setToast(null), 2800);
-            return () => clearTimeout(t);
-        }
-    }, [message]);
 
     const openCreate = () => {
         setEditingAccount(null);
@@ -520,15 +510,6 @@ export default function Accounts({ accounts = [] }) {
                                 </div>
                             </div>
                         </div>
-                    </div>
-                )}
-
-                {/* TOAST */}
-                {toast && (
-                    <div className="fixed bottom-6 left-1/2 z-[3000] flex -translate-x-1/2 items-center gap-2.5 border px-5 py-2.5 shadow-2xl"
-                        style={{ background: C.card, borderColor: C.green }}>
-                        <span style={{ color: C.green }}><IcoCheck /></span>
-                        <span className={`${F.mono} text-[0.78rem] tracking-[1.5px]`} style={{ color: C.green }}>{toast}</span>
                     </div>
                 )}
             </div>

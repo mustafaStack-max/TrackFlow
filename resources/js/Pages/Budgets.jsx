@@ -1,4 +1,4 @@
-import { Head, router, usePage } from '@inertiajs/react';
+import { Head, router } from '@inertiajs/react';
 import { useState } from 'react';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { COLORS as C, FONT as F, AR_MONTHS_SHORT } from '@/shared/lib/theme';
@@ -95,7 +95,6 @@ function BudgetCard({ b, onEdit, onDelete }) {
 }
 
 export default function Budgets({ month, budgets = [], totals = {}, categories = [] }) {
-    const { flash } = usePage().props;
     const [modalOpen, setModalOpen] = useState(false);
     const [editing, setEditing] = useState(null);
     const [deleting, setDeleting] = useState(null);
@@ -136,14 +135,6 @@ export default function Budgets({ month, budgets = [], totals = {}, categories =
                         </button>
                     </div>
                 </div>
-
-                {/* TOAST */}
-                {flash?.success && (
-                    <div className={`${F.ar} border p-2.5 text-[0.75rem]`}
-                        style={{ borderColor: `${C.green}55`, color: C.green, background: C.greenTrace }}>
-                        ✓ {flash.success}
-                    </div>
-                )}
 
                 {/* ★ STATS — حاوية واحدة، أرقام بيضاء، لون في النقاط فقط */}
                 <div className="grid grid-cols-2 overflow-hidden rounded-lg border md:grid-cols-4"
