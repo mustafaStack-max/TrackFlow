@@ -14,6 +14,7 @@ import { relativeFromIso } from '@/shared/hooks/useNotifications';
 export default function NotificationCenter({
     items, unreadCount, hasMore, loadingMore,
     loadMore, markOneRead, markAllRead,
+    status, lastSyncedAt,
     open, onClose,
 }) {
     const [filter, setFilter] = useState('all');
@@ -112,16 +113,30 @@ export default function NotificationCenter({
                 </div>
             )}
 
-            {/* — سطر الحالة: العدد الكلي — */}
+            {/* — سطر الحالة: العدد الكلي + حالة المزامنة الحية — */}
             <div className="flex items-center justify-between border-t px-4 py-2" style={{ borderColor: C.b, background: `${C.void}66` }}>
-                <span className={`${F.mono} text-[0.55rem]`} style={{ color: C.t4 }}>
+                <span className={`${F.mono} flex items-center gap-1.5 text-[0.55rem]`} style={{ color: C.t4 }}>
                     {items.length} إشعار محفوظ
+                    <SyncBadge status={status} lastSyncedAt={lastSyncedAt} />
                 </span>
                 <span className={`${F.mono} text-[0.55rem]`} style={{ color: C.t4 }}>
                     TRACKFLOW/NOTIF
                 </span>
             </div>
         </div>
+    );
+}
+
+/* ★ شارة حالة المزامنة: نقطة خضراء "حي" / نابضة "إعادة محاولة" / رمادية أولية */
+function SyncBadge({ status, lastSyncedAt }) {
+    const label = status === 'retry' ? 'إعادة مزامنة' : status === 'live' ? 'متزامن' : '...';
+    const color = status === 'retry' ? C.amber : status === 'live' ? C.green : C.t4;
+    return (
+        <span className="inline-flex items-center gap-1" title={lastSyncedAt ? `آخر مزامنة ${relativeFromIso(lastSyncedAt)}` : undefined}>
+            <span className={`inline-block h-1.5 w-1.5 rounded-full ${status === 'retry' ? 'animate-pulse' : ''}`}
+                style={{ background: color, boxShadow: status === 'live' ? `0 0 6px ${color}88` : 'none' }} />
+            <span style={{ color }}>{label}</span>
+        </span>
     );
 }
 

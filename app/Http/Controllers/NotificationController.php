@@ -13,17 +13,22 @@ class NotificationController extends Controller
 
     /**
      * ★ GET /notifications — JSON دائمًا (البولينغ والطلب الأولي).
-     * يدعم ?limit= (1..50) و?filter=unread.
+     * يدعم ?limit= (1..50) و?filter=unread و?before=<ISO>
+     * — before يجلب الأقدم من تاريخ معطى (لمؤشر ترقيم حقيقي في "عرض المزيد").
      */
     public function index(Request $request): JsonResponse
     {
         $limit = min(self::MAX_LIMIT, max(1, (int) $request->integer('limit', 15)));
         $filter = $request->string('filter')->value(); // all|unread
+        $before = $request->date('before'); // ?before=ISO — يقيّد الجلب للأقدم منه
 
         $query = $request->user()->notifications()->latest();
 
         if ($filter === 'unread') {
             $query->whereNull('read_at');
+        }
+        if ($before) {
+            $query->where('created_at', '<', $before);
         }
 
         return response()->json([
@@ -31,24 +36,30 @@ class NotificationController extends Controller
                 $query->limit($limit)->get()
             ),
             'unread_count' => $request->user()->unreadNotifications()->count(),
+            'before' => $before?->toISOString(),
             'server_time' => now()->toIso8601String(),
         ]);
     }
 
     /**
      * ★ POST /notifications/read-all — مزدوج السلوك:
-     * JSON لطلبات fetch الحديثة، redirect للتوافق مع أي استدعاء قديم.
+     * JSON يردّ القاعة المحدثة كاملة + unread=0 (لا يحتاج العميل جلبًا بعده)،
+     * redirect للتوافق مع أي استدعاء قديم.
      */
     public function readAll(Request $request): JsonResponse|RedirectResponse
     {
-        $request->user()
-            ->unreadNotifications()
-            ->update(['read_at' => now()]);
+        $user = $request->user();
+
+        $user->unreadNotifications()->update(['read_at' => now()]);
 
         if ($request->expectsJson()) {
+            $fresh = $user->notifications()->latest()->take(self::MAX_LIMIT)->get();
+
             return response()->json([
                 'ok' => true,
                 'unread_count' => 0,
+                /* ★ القائمة بعد القراءة — يلغي حاجة GET تالية وسباقها المحتمل */
+                'notifications' => NotificationPresenter::presentCollection($fresh),
             ]);
         }
 
@@ -70,6 +81,7 @@ class NotificationController extends Controller
             return response()->json([
                 'ok' => true,
                 'notification' => NotificationPresenter::present($notification),
+                'unread_count' => $request->user()->unreadNotifications()->count(),
             ]);
         }
 
