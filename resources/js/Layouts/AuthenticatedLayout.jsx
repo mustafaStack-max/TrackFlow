@@ -5,6 +5,7 @@ import QuickAddTransaction from '@/Components/QuickAddTransaction';
 import { COLORS as C, FONT as F, getTheme, toggleTheme } from '@/shared/lib/theme';
 import useNotifications from '@/shared/hooks/useNotifications';
 import ToastStack from '@/shared/ui/ToastStack';
+import { FlashToast } from '@/shared/ui/ToastCard';
 import NotificationCenter from '@/shared/ui/NotificationCenter';
 
 const IcoSearch = (p) => (<svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" {...p}><circle cx="9" cy="9" r="6" /><path d="M13.5 13.5L18 18" strokeLinecap="round" /></svg>);
@@ -246,6 +247,11 @@ export default function AuthenticatedLayout({ children }) {
             )}
             {/* ★ إشعارات Toast منزلقة أسفل الشاشة */}
             <ToastStack toasts={toasts} dismiss={dismissToast} />
+
+            {/* ★ بطاقة نجاح/خطأ عمليات الموقع (flash) — موضع أعلى الوسط */}
+            <div className="pointer-events-none fixed top-5 left-1/2 z-[450] flex -translate-x-1/2 flex-col items-center gap-2">
+                <FlashToast />
+            </div>
         </div>
     );
 }
