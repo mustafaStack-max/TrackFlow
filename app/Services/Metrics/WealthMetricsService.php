@@ -36,10 +36,16 @@ class WealthMetricsService
             ->groupBy('account_id')
             ->pluck('net', 'account_id');
 
+        /* ★ التحويلات تحرّك الأرصدة دون أي سجل معاملات — يجب احتسابها هنا
+           وإلا اشتُقّ الرصيد الابتدائي خطأً (يظن أن الفرق كله دخل/مصروف قديم)
+           وفسدت خطوط الثروة لكل الحسابات. أثرها: المصدر −(amount+fee)، المستقبِل +amount */
+        $allTransferNet = $this->transferNetByAccount($user);
+
         $initials = [];
         foreach ($accounts as $a) {
-        
-            $initialBalance = $a->initial_balance ?? ((float) $a->balance - (float) ($allNet[$a->id] ?? 0));
+            $initialBalance = $a->initial_balance ?? ((float) $a->balance
+                - (float) ($allNet[$a->id] ?? 0)
+                - (float) ($allTransferNet[$a->id] ?? 0));
             $initials[$a->id] = (float) $initialBalance;
         }
 
@@ -53,10 +59,13 @@ class WealthMetricsService
             ->groupBy('account_id')
             ->pluck('net', 'account_id');
 
+        $preTransferNet = $this->transferNetByAccount($user, $start);
 
         $running = [];
         foreach ($accounts as $a) {
-            $running[$a->id] = $initials[$a->id] + (float) ($preNet[$a->id] ?? 0);
+            $running[$a->id] = $initials[$a->id]
+                + (float) ($preNet[$a->id] ?? 0)
+                + (float) ($preTransferNet[$a->id] ?? 0);
         }
 
     
@@ -75,6 +84,14 @@ class WealthMetricsService
         $byDay = [];
         foreach ($rows as $r) {
             $byDay[$r->day][(int) $r->account_id] = (float) $r->net;
+        }
+
+        /* ★ تحويلات داخل الفترة مجمعة يوميًا — تُدمج مع byDay أسفل مثل المعاملات */
+        $transferByDay = $this->transferNetByDay($user, $start, $end);
+        foreach ($transferByDay as $day => $perAccount) {
+            foreach ($perAccount as $accId => $net) {
+                $byDay[$day][$accId] = ($byDay[$day][$accId] ?? 0) + $net;
+            }
         }
 
 
@@ -140,5 +157,63 @@ class WealthMetricsService
             'current' => round($currentWealth, 2),
             'start' => $open['total'],
         ];
+    }
+
+    /* ═══════════════ ★ التحويلات — مساعدات صافي الأثر ═══════════════
+       التحويلات تحرّك الأرصدة دون سجل معاملات؛ هذه الدوال تعوّضها هنا
+       حتى تبقى خطوط الثروة صحيحة لكل حساب. الجمع في PHP (بيانات صغيرة). */
+
+    /**
+     * صافي أثر التحويلات لكل حساب — كل التواريخ أو قبل تاريخ معين.
+     * أثر كل تحويل: المصدر −(amount+fee)، المستقبِل +amount.
+     */
+    protected function transferNetByAccount(User $user, ?Carbon $before = null): array
+    {
+        $q = DB::table('transfers')
+            ->where('user_id', $user->id)
+            ->whereNull('deleted_at');
+
+        if ($before) {
+            $q->where('transfer_date', '<', $before);
+        }
+
+        $net = [];
+        foreach ($q->get(['from_account_id', 'to_account_id', 'amount', 'fee']) as $t) {
+            $from = (int) $t->from_account_id;
+            $to = (int) $t->to_account_id;
+            $out = (float) $t->amount + (float) $t->fee;
+
+            $net[$from] = ($net[$from] ?? 0) - $out;
+            $net[$to] = ($net[$to] ?? 0) + (float) $t->amount;
+        }
+
+        return $net;
+    }
+
+    /**
+     * صافي أثر التحويلات داخل الفترة مجمّعًا يوميًا: [Y-m-d][account_id] => net.
+     */
+    protected function transferNetByDay(User $user, Carbon $start, Carbon $end): array
+    {
+        $rows = DB::table('transfers')
+            ->where('user_id', $user->id)
+            ->whereNull('deleted_at')
+            ->whereBetween('transfer_date', [$start, $end])
+            ->get(['from_account_id', 'to_account_id', 'amount', 'fee', 'transfer_date']);
+
+        $byDay = [];
+        foreach ($rows as $t) {
+            /* أول 10 محارف = Y-m-d بصيغة موحدة في كل القواعد المدعومة */
+            $day = substr((string) $t->transfer_date, 0, 10);
+
+            $from = (int) $t->from_account_id;
+            $to = (int) $t->to_account_id;
+            $out = (float) $t->amount + (float) $t->fee;
+
+            $byDay[$day][$from] = ($byDay[$day][$from] ?? 0) - $out;
+            $byDay[$day][$to] = ($byDay[$day][$to] ?? 0) + (float) $t->amount;
+        }
+
+        return $byDay;
     }
 }

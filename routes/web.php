@@ -11,6 +11,7 @@ use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\TransactionController;
+use App\Http\Controllers\TransferController;
 use App\Http\Controllers\WelcomeController;
 use Illuminate\Support\Facades\Route;
 
@@ -150,6 +151,9 @@ Route::middleware('auth')->group(function () {
         ->only(['index', 'store', 'update', 'destroy']);
 
     Route::resource('transactions', TransactionController::class)
+        ->only(['index', 'store', 'update', 'destroy']);
+
+    Route::resource('transfers', TransferController::class)
         ->only(['index', 'store', 'update', 'destroy']);
 });
 

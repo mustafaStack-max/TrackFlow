@@ -71,7 +71,7 @@ class HandleInertiaRequests extends Middleware
                     ->get(['id', 'name', 'color_hex']),
                 'accounts' => $request->user()->accounts()
                     ->orderByDesc('created_at')
-                    ->get(['id', 'name', 'type', 'color_hex']),
+                    ->get(['id', 'name', 'type', 'color_hex', 'balance']),
             ] : null,
         ];
     }
