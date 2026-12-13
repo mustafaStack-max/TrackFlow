@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Models\Category;
+use App\Support\NotificationPresenter;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -51,15 +52,17 @@ class HandleInertiaRequests extends Middleware
                 ];
             })() : null,
 
-            'notifications' => $request->user()
-                ? $request->user()->notifications()->latest()->take(15)->get()->map(fn ($n) => [
-                    'id' => $n->id,
-                    'message' => $n->data['message'] ?? '',
-                    'level' => $n->data['level'] ?? 'info',
-                    'created_at' => $n->created_at?->diffForHumans(),
-                    'read_at' => $n->read_at,
-                ])->all()
+            /* ★ إشعارات: عقد موحّد عبر Presenter (يُقيَّم كسولًا مرة واحدة)
+               + عدّ غير المقروء منفصل — يغذي شارة الجرس بلا استعلام القائمة */
+            'notifications' => fn () => $request->user()
+                ? NotificationPresenter::presentCollection(
+                    $request->user()->notifications()->latest()->take(15)->get()
+                )
                 : [],
+
+            'notificationsUnreadCount' => fn () => $request->user()
+                ? $request->user()->unreadNotifications()->count()
+                : 0,
 
                 'quickAdd' => fn () => $request->user() ? [
                 /* ★ إحصاءات الاستخدام تُغذي ترتيب المنتقي الذكي (الأكثر استعمالًا أولًا) */
