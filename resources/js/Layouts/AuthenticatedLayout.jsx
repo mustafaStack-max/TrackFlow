@@ -88,6 +88,13 @@ export default function AuthenticatedLayout({ children }) {
     const dismissToast = useCallback((id) => setToasts(prev => prev.filter(t => t.id !== id)), []);
     const unreadCount = notif.unreadCount;
 
+    /* ★ فتح مركز الإشعارات = "شوهدتها" — تعليم الكل مقروءًا فورًا،
+       فيزول الرقم فوق الجرس وتعود القائمة لحالة الهدوء.
+       يشمل أيضًا ما يصل جديدًا بينما المركز مفتوح (المستخدم يراه مباشرة) */
+    useEffect(() => {
+        if (notifOpen && notif.unreadCount > 0) notif.markAllRead();
+    }, [notifOpen, notif.unreadCount, notif.markAllRead]);
+
     /* إغلاق القوائم عند النقر خارجها */
     useEffect(() => {
         const down = (e) => {

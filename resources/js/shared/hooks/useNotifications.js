@@ -127,11 +127,16 @@ export default function useNotifications({ onNewNotification } = {}) {
         setLoadingMore(false);
     }, [loadingMore, hasMore]);
 
-    /* ★ تعليم واحد كمقروء (تفاؤلي + إصلاح عند الفشل) */
+    /* ★ تعليم واحد كمقروء (تفاؤلي + مزامنة refs + إصلاح عند الفشل) */
     const markOneRead = useCallback(async (id) => {
         const prev = itemsRef.current;
-        setItems(prev.map(n => n.id === id ? { ...n, read_at: new Date().toISOString() } : n));
-        setUnreadCount(c => Math.max(0, c - 1));
+        const prevUnread = unreadRef.current;
+
+        const next = prev.map(n => n.id === id ? { ...n, read_at: n.read_at ?? new Date().toISOString() } : n);
+        itemsRef.current = next;
+        setItems(next);
+        unreadRef.current = Math.max(0, prevUnread - 1);
+        setUnreadCount(unreadRef.current);
         try {
             const res = await fetch(route('notifications.readOne', id), {
                 method: 'POST',
@@ -140,15 +145,22 @@ export default function useNotifications({ onNewNotification } = {}) {
             });
             if (!res.ok) throw new Error();
         } catch {
-            setItems(prev); setUnreadCount(unreadRef.current); // rollback
+            itemsRef.current = prev;
+            setItems(prev);
+            unreadRef.current = prevUnread;
+            setUnreadCount(prevUnread); // rollback
         }
     }, []);
 
-    /* ★ قراءة الكل — تفاؤلي كذلك */
+    /* ★ قراءة الكل — تفاؤلي + مزامنة refs + إغلاق نافذة السباق مع البولينغ */
     const markAllRead = useCallback(async () => {
         const prev = itemsRef.current;
         const prevUnread = unreadRef.current;
-        setItems(prev.map(n => ({ ...n, read_at: n.read_at ?? new Date().toISOString() })));
+
+        const next = prev.map(n => ({ ...n, read_at: n.read_at ?? new Date().toISOString() }));
+        itemsRef.current = next;
+        setItems(next);
+        unreadRef.current = 0;
         setUnreadCount(0);
         try {
             const res = await fetch(route('notifications.readAll'), {
@@ -157,8 +169,18 @@ export default function useNotifications({ onNewNotification } = {}) {
                 credentials: 'same-origin',
             });
             if (!res.ok) throw new Error();
+            /* قد يصل بولينغ بين التحديث التفاؤلي وتأكيد الخادم فيعيد الحالة
+               القديمة من عنده — نعيد تثبيت القراءة بعد التأكيد مباشرة */
+            const confirmed = itemsRef.current.map(n => ({ ...n, read_at: n.read_at ?? new Date().toISOString() }));
+            itemsRef.current = confirmed;
+            setItems(confirmed);
+            unreadRef.current = 0;
+            setUnreadCount(0);
         } catch {
-            setItems(prev); setUnreadCount(prevUnread);
+            itemsRef.current = prev;
+            setItems(prev);
+            unreadRef.current = prevUnread;
+            setUnreadCount(prevUnread);
         }
     }, []);
 
