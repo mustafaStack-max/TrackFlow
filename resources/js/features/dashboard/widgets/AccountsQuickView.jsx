@@ -1,9 +1,19 @@
 import { Link } from '@inertiajs/react';
 import { COLORS as C, FONT as F } from '@/shared/lib/theme';
 import { SectionTitle } from '@/shared/ui';
+import { useAmountPrivacy } from '@/shared/hooks';
 import { fmtMAD } from '@/shared/lib/format';
 
+/**
+ * ★ بطاقات الحسابات — الرصيد والدخل/المصروف مخفية (•••••) افتراضيًا.
+ * الحالة موحّدة عبر useAmountPrivacy: عين واحدة (في بطاقات KPI أو
+ * آخر العمليات) تكشف الكل في نفس اللحظة عبر كامل الصفحة.
+ * بطاقات الحسابات روابط لصفحة الحسابات — لا زر عين هنا حتى لا
+ * يتعارض الضغط مع فتح الرابط؛ التبديل يتم من KPI/آخر العمليات.
+ */
 export default function AccountsQuickView({ accounts = [] }) {
+  const { hidden } = useAmountPrivacy();
+
   if (!accounts.length) return null;
 
   return (
@@ -57,9 +67,12 @@ export default function AccountsQuickView({ accounts = [] }) {
               <div className="flex items-baseline gap-1 mt-0.5">
                 <span
                   className={`${F.mono} text-[1.05rem] font-bold`}
-                  style={{ color }}
+                  style={{
+                    color: hidden ? C.t4 : color,
+                    letterSpacing: hidden ? '4px' : undefined,
+                  }}
                 >
-                  {fmtMAD(a.balance)}
+                  {hidden ? '•••••' : fmtMAD(a.balance)}
                 </span>
                 <span className={`${F.mono} text-[0.55rem]`} style={{ color: C.t4 }}>
                   MAD
@@ -69,15 +82,15 @@ export default function AccountsQuickView({ accounts = [] }) {
               <div className="flex items-center gap-2.5 mt-1.5">
                 <span
                   className={`${F.mono} text-[0.65rem] font-bold`}
-                  style={{ color: C.green }}
+                  style={{ color: hidden ? C.t4 : C.green }}
                 >
-                  {fmtMAD(a.income ?? 0)}+
+                  {hidden ? '•••' : `${fmtMAD(a.income ?? 0)}+`}
                 </span>
                 <span
                   className={`${F.mono} text-[0.65rem] font-bold`}
-                  style={{ color: C.red }}
+                  style={{ color: hidden ? C.t4 : C.red }}
                 >
-                  {fmtMAD(a.expense ?? 0)}-
+                  {hidden ? '•••' : `${fmtMAD(a.expense ?? 0)}-`}
                 </span>
               </div>
             </Link>

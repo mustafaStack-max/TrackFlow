@@ -2,8 +2,11 @@ import { useMemo } from 'react';
 import { COLORS as C, FONT as F } from '@/shared/lib/theme';
 import { fmtMAD } from '@/shared/lib/format';
 import { EmptyState } from '@/shared/ui';
+import { useAmountPrivacy } from '@/shared/hooks';
 
 export default function DonutChart({ data = [], centerLabel = 'TOTAL' }) {
+  const { hidden } = useAmountPrivacy();
+
   const { slices, grandTotal } = useMemo(() => {
     const filtered = (data || []).filter((d) => d && d.total > 0);
     const gt = filtered.reduce((s, d) => s + d.total, 0);
@@ -60,8 +63,14 @@ export default function DonutChart({ data = [], centerLabel = 'TOTAL' }) {
           <div className={`${F.mono} text-[0.6rem] tracking-[2px]`} style={{ color: C.t4 }}>
             {centerLabel}
           </div>
-          <div className={`${F.mono} text-[1.3rem] font-bold`} style={{ color: C.t1 }}>
-            {fmtMAD(grandTotal)}
+          <div
+            className={`${F.mono} text-[1.3rem] font-bold`}
+            style={{
+              color: hidden ? C.t4 : C.t1,
+              letterSpacing: hidden ? '4px' : undefined,
+            }}
+          >
+            {hidden ? '•••••' : fmtMAD(grandTotal)}
           </div>
           <div className={`${F.mono} text-[0.6rem]`} style={{ color: C.t4 }}>
             MAD
@@ -90,8 +99,14 @@ export default function DonutChart({ data = [], centerLabel = 'TOTAL' }) {
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
-              <span className={`${F.mono} text-[0.7rem]`} style={{ color: C.t3 }}>
-                {fmtMAD(s.total)}
+              <span
+                className={`${F.mono} text-[0.7rem]`}
+                style={{
+                  color: hidden ? C.t4 : C.t3,
+                  letterSpacing: hidden ? '3px' : undefined,
+                }}
+              >
+                {hidden ? '••••' : fmtMAD(s.total)}
               </span>
               <span
                 className={`${F.mono} text-[0.6rem] font-bold px-1.5 py-0.5 border rounded`}

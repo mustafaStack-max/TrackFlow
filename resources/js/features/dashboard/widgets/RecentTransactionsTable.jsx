@@ -1,5 +1,6 @@
 import { COLORS as C, FONT as F } from '@/shared/lib/theme';
-import { EmptyState, Panel } from '@/shared/ui';
+import { EmptyState, Panel, PrivilegedAmount } from '@/shared/ui';
+import { useAmountPrivacy } from '@/shared/hooks';
 import { fmtMAD } from '@/shared/lib/format';
 
 const COLUMNS = ['#', 'الوصف', 'النوع', 'الحساب', 'الفئة', 'التاريخ', 'المبلغ'];
@@ -28,7 +29,7 @@ function CategoryCell({ category, color }) {
   );
 }
 
-function AmountCell({ type, amount }) {
+function AmountCell({ type, amount, hidden }) {
   const map = {
     income: { sign: '+', color: C.green },
     expense: { sign: '-', color: C.red },
@@ -36,20 +37,41 @@ function AmountCell({ type, amount }) {
   };
   const m = map[type] || { sign: '-', color: C.red };
 
+  /* ★ مخفي: علامة العملية تبقى، الرقم يصير ••• */
   return (
     <span
       className={`${F.mono} text-[0.72rem] font-semibold`}
-      style={{ color: m.color }}
+      style={{
+        color: hidden ? C.t4 : m.color,
+        letterSpacing: hidden ? '3px' : undefined,
+      }}
     >
-      {m.sign}
-      {fmtMAD(amount)}
+      {hidden ? `${m.sign} ••••` : `${m.sign}${fmtMAD(amount)}`}
     </span>
   );
 }
 
 export default function RecentTransactionsTable({ recent = [], periodLabel }) {
+  const { hidden, toggle } = useAmountPrivacy();
+
   return (
-    <Panel title="آخر العمليات" badge={periodLabel} bodyClassName="p-0">
+    <Panel
+      title="آخر العمليات"
+      badge={periodLabel}
+      right={
+        <PrivilegedAmount
+          value=""
+          hidden={hidden}
+          onToggle={toggle}
+          color={C.t3}
+          size="text-[0.6rem]"
+          iconOnly
+          titleShow="إظهار المبالغ"
+          titleHide="إخفاء المبالغ"
+        />
+      }
+      bodyClassName="p-0"
+    >
       <div className="overflow-x-auto">
         <table className="w-full text-right">
           <thead>
@@ -109,7 +131,7 @@ export default function RecentTransactionsTable({ recent = [], periodLabel }) {
                 </td>
 
                 <td className="px-4 py-2.5">
-                  <AmountCell type={t.type} amount={t.amount} />
+                  <AmountCell type={t.type} amount={t.amount} hidden={hidden} />
                 </td>
               </tr>
             ))}
