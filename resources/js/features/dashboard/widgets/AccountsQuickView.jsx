@@ -5,11 +5,9 @@ import { useAmountPrivacy } from '@/shared/hooks';
 import { fmtMAD } from '@/shared/lib/format';
 
 /**
- * ★ بطاقات الحسابات — الرصيد والدخل/المصروف مخفية (•••••) افتراضيًا.
- * الحالة موحّدة عبر useAmountPrivacy: عين واحدة (في بطاقات KPI أو
- * آخر العمليات) تكشف الكل في نفس اللحظة عبر كامل الصفحة.
- * بطاقات الحسابات روابط لصفحة الحسابات — لا زر عين هنا حتى لا
- * يتعارض الضغط مع فتح الرابط؛ التبديل يتم من KPI/آخر العمليات.
+ * ★ بطاقات الحسابات — رصيد كل حساب فقط هو المقنّع (•••••)؛
+ * دخل/مصروف الفترة يظهران دائمًا. البطاقات روابط لصفحة الحسابات،
+ * فلا زر عين هنا — التبديل من بطاقة الثروة أو Sidebar.
  */
 export default function AccountsQuickView({ accounts = [] }) {
   const { hidden } = useAmountPrivacy();
@@ -82,15 +80,15 @@ export default function AccountsQuickView({ accounts = [] }) {
               <div className="flex items-center gap-2.5 mt-1.5">
                 <span
                   className={`${F.mono} text-[0.65rem] font-bold`}
-                  style={{ color: hidden ? C.t4 : C.green }}
+                  style={{ color: C.green }}
                 >
-                  {hidden ? '•••' : `${fmtMAD(a.income ?? 0)}+`}
+                  {fmtMAD(a.income ?? 0)}+
                 </span>
                 <span
                   className={`${F.mono} text-[0.65rem] font-bold`}
-                  style={{ color: hidden ? C.t4 : C.red }}
+                  style={{ color: C.red }}
                 >
-                  {hidden ? '•••' : `${fmtMAD(a.expense ?? 0)}-`}
+                  {fmtMAD(a.expense ?? 0)}-
                 </span>
               </div>
             </Link>

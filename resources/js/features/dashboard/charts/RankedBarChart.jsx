@@ -2,11 +2,8 @@ import { useMemo } from 'react';
 import { COLORS as C, FONT as F } from '@/shared/lib/theme';
 import { fmtMAD } from '@/shared/lib/format';
 import { EmptyState } from '@/shared/ui';
-import { useAmountPrivacy } from '@/shared/hooks';
 
 export default function RankedBarChart({ data = [] }) {
-  const { hidden } = useAmountPrivacy();
-
   const { sorted, grandTotal, maxVal } = useMemo(() => {
     const filtered = (data || []).filter((d) => d && d.total > 0);
     const s = [...filtered].sort((a, b) => b.total - a.total);
@@ -58,12 +55,9 @@ export default function RankedBarChart({ data = [] }) {
 
                 <span
                   className={`${F.mono} text-[0.95rem] font-bold shrink-0`}
-                  style={{
-                    color: hidden ? C.t4 : C.t1,
-                    letterSpacing: hidden ? '4px' : undefined,
-                  }}
+                  style={{ color: C.t1 }}
                 >
-                  {hidden ? '•••••' : fmtMAD(cat.total)}
+                  {fmtMAD(cat.total)}
                   <span className={`${F.mono} text-[0.55rem] ms-1`} style={{ color: C.t4 }}>
                     MAD
                   </span>
