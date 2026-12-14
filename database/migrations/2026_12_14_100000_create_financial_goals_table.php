@@ -8,6 +8,15 @@ return new class extends Migration
 {
     public function up(): void
     {
+        // ★ حارس idempotent: أول تشغيل قُوطع بعد إنشاء الجدول وقبل
+        // تسجيل السطر في migrations → كل إعادة تشغيل تصطدم بـ
+        // "table already exists". إن كان الجدول موجودًا (من تشغيل سابق
+        // متقطع) نتخطى الإنشاء ونترك Laravel يسجّل السطر فقط —
+        // بلا فقدان بيانات ولا الحاجة إلى migrate:fresh.
+        if (Schema::hasTable('financial_goals')) {
+            return;
+        }
+
         Schema::create('financial_goals', function (Blueprint $table) {
             $table->id();
             $table->uuid('uuid')->unique();

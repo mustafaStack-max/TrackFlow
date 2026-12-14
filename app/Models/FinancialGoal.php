@@ -104,8 +104,9 @@ class FinancialGoal extends Model
             return 'on_track';
         }
 
-        // تجاوز الموعد (deadline في الماضي أو اليوم) ولم يكتمل
-        if ($days <= 0) {
+        // تجاوز الموعد (deadline في الماضي، أي قبل اليوم) ولم يكتمل؛
+        // يوم الموعد نفسه (days=0) ليس تجاوزًا — هو آخر فرصة للإكمال
+        if ($days < 0) {
             return 'overdue';
         }
 

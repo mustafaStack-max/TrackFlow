@@ -13,7 +13,8 @@ use Illuminate\Support\Collection;
 class GoalService
 {
     /**
-     * بطاقات الأهداف مرتبة: النشطة أولًا (الأقرب لموعد نهائي أولاً)، ثم المكتملة.
+     * بطاقات الأهداف مرتبة: النشطة أولًا (الأقرب موعدًا نهائيًا أولًا)،
+     * ثم المكتملة (الأحدث إكمالًا أولًا).
      *
      * @return array{
      *   items: list<array<string, mixed>>,
@@ -22,9 +23,14 @@ class GoalService
      */
     public function buildSummary(User $user): array
     {
+        // NULLs-first افتراضيًا في SQLite/MySQL: نعكسه صراحةً بـ IS NULL
+        // حتى يعمل الترتيب نفسه على MySQL وPostgres (فيهما NULLs آخرًا).
         $goals = FinancialGoal::forUser($user->id)
             ->with('account:id,uuid,name,type,color_hex')
-            ->orderByNull('completed_at') // النشطة أولًا
+            ->orderByRaw('completed_at IS NOT NULL ASC') // النشطة (completed_at=NULL) أولًا
+            ->orderByRaw('deadline IS NULL ASC') // ذوو الموعد قبل "بلا موعد"
+            ->orderBy('deadline') // الأقرب موعدًا أولًا
+            ->orderByDesc('completed_at') // المكتملة: الأحدث إكمالًا أولًا
             ->get();
 
         $items = $goals->map(fn (FinancialGoal $g) => $this->decorate($g))->values();

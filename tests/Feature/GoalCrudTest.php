@@ -71,7 +71,7 @@ class GoalCrudTest extends TestCase
         $this->assertDatabaseHas('financial_goals', [
             'user_id' => $user->id,
             'name' => 'هدف مكتمل مسبقًا',
-            'completed_at' => now()->format('Y-m-d'),
+            'completed_at' => now()->format('Y-m-d H:i:s'),
         ]);
     }
 
@@ -176,7 +176,7 @@ class GoalCrudTest extends TestCase
         $this->assertDatabaseHas('financial_goals', [
             'id' => $goal->id,
             'saved_amount' => 1000,
-            'completed_at' => now()->format('Y-m-d'),
+            'completed_at' => now()->format('Y-m-d H:i:s'),
         ]);
     }
 
