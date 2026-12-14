@@ -8,7 +8,9 @@ use Illuminate\Support\ServiceProvider;
 use App\Events\TransactionChanged;
 use App\Listeners\CheckBudgetThresholds;
 use App\Models\Transfer;
+use App\Models\FinancialGoal;
 use App\Policies\TransferPolicy;
+use App\Policies\FinancialGoalPolicy;
 use Illuminate\Support\Facades\Event;
 
 
@@ -32,5 +34,8 @@ class AppServiceProvider extends ServiceProvider
 
         /* ★ TransferPolicy — المسار يمر عبر Gate::authorize في المتحكم */
         Gate::policy(Transfer::class, TransferPolicy::class);
+
+        /* ★ FinancialGoalPolicy — عزل أهداف كل مستخدم */
+        Gate::policy(FinancialGoal::class, FinancialGoalPolicy::class);
     }
 }
