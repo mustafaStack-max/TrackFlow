@@ -17,3 +17,11 @@ export {
   readCustomRange,
   writeRange,
 } from './useRangeSelection';
+
+export {
+  default as useAmountPrivacy,
+  PRIVACY_KEY,
+  getAmountPrivacy,
+  setAmountPrivacy,
+  toggleAmountPrivacy,
+} from './useAmountPrivacy';

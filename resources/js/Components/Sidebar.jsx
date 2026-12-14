@@ -1,6 +1,7 @@
 import { Link, router, usePage } from '@inertiajs/react';
 import { memo, useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { COLORS as C, FONT as F } from '@/shared/lib/theme';
+import { useAmountPrivacy } from '@/shared/hooks';
 
 /* ==================================================================
  * CONFIGURATION
@@ -277,6 +278,9 @@ const ProfileSection = memo(({ collapsed, user, navSummary, onNavigated, profile
     const [open, setOpen] = useState(false);
     const ref = useRef(null);
 
+    /* ★ إخفاء المبالغ — نفس الحالة المشتركة عبر كامل الموقع */
+    const { hidden: amountHidden } = useAmountPrivacy();
+
     const displayName = user?.username ?? user?.name ?? 'حسابي';
     const initials = useMemo(() => getInitials(displayName), [displayName]);
     const avatarUrl = user?.avatar_url ?? null;
@@ -384,7 +388,12 @@ const ProfileSection = memo(({ collapsed, user, navSummary, onNavigated, profile
                                         <span style={{ color: C.green }}><ICONS.coin /></span>
                                         <span className={`${F.ar} text-[0.6rem]`} style={{ color: C.t3 }}>الثروة</span>
                                     </div>
-                                    <SafeNum value={formatMAD(navSummary.totalNetWorth)} color={C.green} size="text-[0.78rem]" />
+                                    {/* ★ الرصيد يتبع حالة إخفاء المبالغ العامة (عين واحدة تفتح الكل) */}
+                                    <SafeNum
+                                        value={amountHidden ? '•••••' : formatMAD(navSummary.totalNetWorth)}
+                                        color={amountHidden ? C.t4 : C.green}
+                                        size="text-[0.78rem]"
+                                    />
                                 </div>
                                 <div className="border p-2" style={{ borderColor: C.b, background: C.card2 }}>
                                     <div className="flex items-center gap-1.5 mb-1">
