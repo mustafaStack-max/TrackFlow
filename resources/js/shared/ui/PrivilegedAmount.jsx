@@ -2,10 +2,9 @@ import { memo } from 'react';
 import { COLORS as C, FONT as F } from '@/shared/lib/theme';
 
 /**
- * ★ قيمة مالية قابلة للإخفاء — لبنة الخصوصية في TrackFlow.
- *
- * عندما hidden=true تظهر القناع "•••••" بدل الرقم، ولا تظهر القيمة
- * الحقيقية إلا بعد ضغط زر العين (onToggle من الأب).
+ * ★ قيمة رصيد قابلة للإخفاء — مخصصة لأرصدة الحسابات البنكية
+ * والثروة الإجمالية. عند hidden=true تظهر "•••••" بدل الرقم،
+ * ولا تظهر القيمة الحقيقية إلا بعد ضغط زر العين (onToggle من الأب).
  *
  * - dir="ltr" حتى لا تقلب الأعداد داخل سياق RTL.
  * - القناع بلون خافت + تباعد حروف واسع فيحاكي شكل الرقم من بعيد.
@@ -20,7 +19,6 @@ function PrivilegedAmount({
     mask = '•••••',
     size = 'text-[1.55rem]',
     className = '',
-    iconOnly = false,
     titleShow = 'إظهار المبلغ',
     titleHide = 'إخفاء المبلغ',
 }) {
@@ -28,19 +26,17 @@ function PrivilegedAmount({
 
     return (
         <span dir="ltr" className={`inline-flex items-center gap-1.5 ${className}`}>
-            {!iconOnly && (
-                <span
-                    className={`${F.mono} ${size} font-bold leading-none`}
-                    style={{
-                        color: shown ? color : C.t4,
-                        fontVariantNumeric: 'tabular-nums',
-                        letterSpacing: shown ? undefined : '4px',
-                        transition: 'color .15s',
-                    }}
-                >
-                    {shown ? value : mask}
-                </span>
-            )}
+            <span
+                className={`${F.mono} ${size} font-bold leading-none`}
+                style={{
+                    color: shown ? color : C.t4,
+                    fontVariantNumeric: 'tabular-nums',
+                    letterSpacing: shown ? undefined : '4px',
+                    transition: 'color .15s',
+                }}
+            >
+                {shown ? value : mask}
+            </span>
 
             {onToggle && (
                 <button
