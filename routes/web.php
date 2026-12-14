@@ -7,6 +7,7 @@ use App\Http\Controllers\BudgetController;
 use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DataBackupController;
+use App\Http\Controllers\GoalController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\SettingsController;
@@ -86,6 +87,20 @@ Route::middleware('auth')->group(function () {
             Route::post('read-all', 'readAll')->name('readAll');
             Route::post('{notificationId}/read', 'read')->name('readOne');
         });
+
+    /*
+    |----------------------------------------------------------------------
+    | Financial Goals
+    |----------------------------------------------------------------------
+    */
+
+    Route::resource('goals', GoalController::class)
+        ->only(['index', 'store', 'update', 'destroy'])
+        ->scoped(['goal' => 'uuid']);
+
+    // إيداع سريع في هدف — يُكمل الهدف تلقائيًا عند بلوغ المستهدف
+    Route::post('goals/{goal:uuid}/contribute', [GoalController::class, 'contribute'])
+        ->name('goals.contribute');
 
     /*
     |----------------------------------------------------------------------

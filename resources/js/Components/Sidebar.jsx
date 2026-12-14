@@ -22,7 +22,7 @@ const NAV_GROUPS = [
             { key: 'analytics', label: 'التحليلات', routeName: 'analytics.index', icon: 'chart' },
             { key: 'budgets', label: 'الميزانيات', routeName: 'budgets.index', icon: 'card' },
             { key: 'categories', label: 'التصنيفات', routeName: 'categories.index', icon: 'tag' },
-            { key: 'goals', label: 'الأهداف المالية', routeName: 'goals.index', icon: 'target', soon: true },
+            { key: 'goals', label: 'الأهداف المالية', routeName: 'goals.index', icon: 'target' },
             { key: 'audit', label: 'سجل العمليات', routeName: 'audit.index', icon: 'clock', soon: true },
         ],
     },
