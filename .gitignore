@@ -24,3 +24,7 @@ Homestead.yaml
 Thumbs.db
 
 config/agent.php.bak
+
+# sim tooling (local verification only)
+.sim-stubs/
+scripts-sim-*.mjs

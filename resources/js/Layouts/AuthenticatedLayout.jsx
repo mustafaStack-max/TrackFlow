@@ -95,6 +95,12 @@ export default function AuthenticatedLayout({ children }) {
         if (notifOpen && notif.unreadCount > 0) notif.markAllRead();
     }, [notifOpen, notif.unreadCount, notif.markAllRead]);
 
+    /* ★ إغلاق المركز = تحديث فوري من الخادم — يضمن أن الحالة المعروضة
+       (والرقم فوق الجرس) مطابقة للحقيقة قبل أن يغادر المستخدم القائمة */
+    useEffect(() => {
+        if (!notifOpen && notif.status === 'live') notif.refresh?.();
+    }, [notifOpen]); // eslint-disable-line react-hooks/exhaustive-deps
+
     /* إغلاق القوائم عند النقر خارجها */
     useEffect(() => {
         const down = (e) => {
@@ -199,6 +205,8 @@ export default function AuthenticatedLayout({ children }) {
                                 loadMore={notif.loadMore}
                                 markOneRead={notif.markOneRead}
                                 markAllRead={notif.markAllRead}
+                                status={notif.status}
+                                lastSyncedAt={notif.lastSyncedAt}
                             />
                         </div>
 
