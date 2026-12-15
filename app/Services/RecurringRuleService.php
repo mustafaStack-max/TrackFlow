@@ -457,7 +457,10 @@ class RecurringRuleService
             $dates = $group->pluck('transaction_date')->sort()->values();
             $intervals = [];
             for ($i = 1; $i < $dates->count(); $i++) {
-                $intervals[] = $dates[$i]->diffInDays($dates[$i - 1]);
+                /* ★ Carbon 3: diffInDays($b) موقّع — التاريخ الأحدث سالب،
+                 * فمتوسط الفواصل يصبح -30 ولا يمر عبر >= 23 أبدًا.
+                 * القيمة المطلقة هي الفاصل الزمني الصحيح. */
+                $intervals[] = abs($dates[$i]->diffInDays($dates[$i - 1]));
             }
 
             if (empty($intervals)) {

@@ -67,6 +67,7 @@ class RecurringOccurrenceService
         $ruleIds = RecurringRule::query()
             ->where('is_active', true)
             ->whereNotNull('next_due_at')
+            // أعمدة date تُخزَّن بصيغة Y-m-d (casts) — مقارنة نصية مباشرة
             ->where('next_due_at', '<=', $today->toDateString())
             ->pluck('id');
 

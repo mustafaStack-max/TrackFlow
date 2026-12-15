@@ -37,8 +37,10 @@ class RecurringOccurrence extends Model
         'transaction_id', 'attempts', 'processed_at', 'failure_reason',
     ];
 
+    /* ★ date:Y-m-d — نفس سبب RecurringRule: صيغة تخزين موحدة
+     * مع قيد unique(recurring_rule_id, due_date) والمقارنات. */
     protected $casts = [
-        'due_date' => 'date',
+        'due_date' => 'date:Y-m-d',
         'amount_snapshot' => 'decimal:2',
         'processed_at' => 'datetime',
     ];

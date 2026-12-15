@@ -155,7 +155,8 @@ class RecurringGenerationTest extends TestCase
         $this->assertSame(3, $report['generated']);
         $this->assertSame(3, $rule->fresh()->occurrences()->count());
         $this->assertSame('2027-01-25', $rule->fresh()->next_due_at->toDateString());
-        $this->assertSame(10000 - 3 * 2500, (float) $this->account->fresh()->balance);
+        /* رصيد decimal يُقرأ string من SQLite — مقارنة رقمية صريحة */
+        $this->assertEqualsWithDelta(10000 - 3 * 2500, (float) $this->account->fresh()->balance, 0.001);
     }
 
     public function test_yearly_generates_and_advances_a_year(): void
@@ -415,6 +416,9 @@ class RecurringGenerationTest extends TestCase
             'amount' => 3000,
             'warn_pct' => 80,
             'critical_pct' => 100,
+            /* ★ بلا تراكم — وإلا أضاف rollover الشهر السابق الفارغ
+             * إلى الحد الفعلي فانخفضت النسبة تحت عتبة التنبيه. */
+            'rollover_enabled' => false,
         ]);
 
         CarbonImmutable::setTestNow(CarbonImmutable::parse('2027-01-01 12:00:00'));

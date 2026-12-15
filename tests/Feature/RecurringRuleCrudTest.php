@@ -84,7 +84,8 @@ class RecurringRuleCrudTest extends TestCase
             ->has('accounts')
             ->has('categories')
             ->has('suggestions')
-            ->where('totals.monthly_expense_total', 2500.0));
+            /* JSON يطبّع 2500.0 إلى int — مطابقة رقمية صريحة */
+            ->where('totals.monthly_expense_total', fn ($v) => abs((float) $v - 2500.0) < 0.001));
     }
 
     /* ================= الإنشاء ================= */
@@ -307,8 +308,15 @@ class RecurringRuleCrudTest extends TestCase
         $rule = $this->rule();
         $intruder = User::factory()->create();
 
+        /* ★ المتسلل له حساب/فئة صالحان (يمر التحقق) — لكن Policy يرفض:
+         * التحقق من المدخلات لا يغني عن عزل الملكية أبدًا. */
+        $intruderAccount = Account::factory()->create(['user_id' => $intruder->id]);
+        $intruderCategory = Category::factory()->create(['user_id' => $intruder->id]);
+
         $res = $this->actingAs($intruder)->put(route('recurring.update', $rule->uuid), $this->payload([
             'name' => 'سرقة',
+            'account_id' => $intruderAccount->id,
+            'category_id' => $intruderCategory->id,
         ]));
 
         $res->assertForbidden();

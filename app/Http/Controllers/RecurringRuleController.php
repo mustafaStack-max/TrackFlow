@@ -106,11 +106,15 @@ class RecurringRuleController extends Controller
         ]);
     }
 
-    public function update(RecurringRuleRequest $request, RecurringRule $rule)
-    {
-        $this->authorize('update', $rule);
+    /* ★ الربط الضمني: معامل المتحكم يجب أن يحمل اسم بارامتر المسار
+     * {recurring} — وإلا يُحقن نموذج فارغ (user_id=null) فيرفض
+     * الـ Policy الطلب بـ 403 خاطئ. */
 
-        $updated = $this->service->update($rule, $request->validated());
+    public function update(RecurringRuleRequest $request, RecurringRule $recurring)
+    {
+        $this->authorize('update', $recurring);
+
+        $updated = $this->service->update($recurring, $request->validated());
 
         return back()->with([
             'success' => true,
@@ -118,11 +122,11 @@ class RecurringRuleController extends Controller
         ]);
     }
 
-    public function destroy(Request $request, RecurringRule $rule)
+    public function destroy(Request $request, RecurringRule $recurring)
     {
-        $this->authorize('delete', $rule);
+        $this->authorize('delete', $recurring);
 
-        $this->service->delete($rule);
+        $this->service->delete($recurring);
 
         return back()->with([
             'success' => true,
@@ -134,18 +138,18 @@ class RecurringRuleController extends Controller
      * إيقاف / استئناف (D3)
      * ================================================================ */
 
-    public function toggle(Request $request, RecurringRule $rule)
+    public function toggle(Request $request, RecurringRule $recurring)
     {
-        $this->authorize('update', $rule);
+        $this->authorize('update', $recurring);
 
         // الاستئناف قرار مستخدم — لكن لا استئناف لحساب/فئة معطلة:
         // سيُعلَّق فورًا في أول تشغيل، فنخبره الآن مباشرة.
-        if (! $rule->is_active) {
+        if (! $recurring->is_active) {
             try {
                 $this->service->assertAccountAndCategoryAreUsable(
                     $request->user(),
-                    $rule->account_id,
-                    $rule->category_id,
+                    $recurring->account_id,
+                    $recurring->category_id,
                 );
             } catch (Throwable $e) {
                 return back()->with([
@@ -155,7 +159,7 @@ class RecurringRuleController extends Controller
             }
         }
 
-        $updated = $this->service->toggle($rule);
+        $updated = $this->service->toggle($recurring);
 
         $message = $updated->is_active
             ? "تم استئناف «{$updated->name}» — ستُعالج الاستحقاقات الفائتة وفق سياسة المراجعة."

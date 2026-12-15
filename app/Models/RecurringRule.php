@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
+use Carbon\CarbonImmutable;
 
 /**
  * ★ قاعدة التزام متكرر — «كراء المنزل 2500 MAD شهريًا».
@@ -35,11 +36,15 @@ class RecurringRule extends Model
         'next_due_at', 'suspended_reason', 'notes',
     ];
 
+    /* ★ date:Y-m-d — عمود date في SQLite يُخزَّن افتراضيًا بصيغة
+     * 'Y-m-d H:i:s' فتفشل المقارنات النصية (<= 'Y-m-d') والقيد
+     * الفريد مع القيم القادمة بصيغة Y-m-d. صيغة التخزين الصريحة
+     * تجعل الاستعلامات والمقارنات متطابقة على كل المحركات. */
     protected $casts = [
         'amount' => 'decimal:2',
-        'start_date' => 'date',
-        'end_date' => 'date',
-        'next_due_at' => 'date',
+        'start_date' => 'date:Y-m-d',
+        'end_date' => 'date:Y-m-d',
+        'next_due_at' => 'date:Y-m-d',
         'is_active' => 'boolean',
         'auto_generate' => 'boolean',
     ];
@@ -85,17 +90,22 @@ class RecurringRule extends Model
 
     /* ★ منطق الحالة — مشتق، لا يُخزّن */
 
-    public function isEnded(?Carbon $today = null): bool
+    /** يقبل التاريخ القابل للتغيير (موتّر الخدمة) أو الثابت — يُطبَّع داخليًا. */
+    public function isEnded(Carbon|CarbonImmutable|null $today = null): bool
     {
+        $today = $today ?? now();
+
         return $this->end_date !== null
-            && $this->end_date->copy()->startOfDay()->lt(($today ?? now())->copy()->startOfDay());
+            && $this->end_date->copy()->startOfDay()->lt(
+                $today instanceof Carbon ? $today->copy()->startOfDay() : $today->startOfDay()
+            );
     }
 
     /**
      * وضع العرض: active | paused (يدوي) | suspended (تلقائي بسبب) | ended.
      * «منتهية» اشتقاق من end_date (شامل — يوم الاستحقاق الأخير يُعالج).
      */
-    public function statusKey(?Carbon $today = null): string
+    public function statusKey(Carbon|CarbonImmutable|null $today = null): string
     {
         if ($this->isEnded($today)) {
             return 'ended';
