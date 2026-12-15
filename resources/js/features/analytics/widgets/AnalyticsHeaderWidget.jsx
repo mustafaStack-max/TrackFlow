@@ -20,23 +20,16 @@ export default function AnalyticsHeaderWidget({
         style={{ borderColor: C.b }}
       >
         <div>
-          <div
-            className={`${F.head} text-[1.3rem] font-bold tracking-[3px] uppercase`}
+          <h1
+            className={`${F.ar} text-[1.35rem] font-bold`}
             style={{ color: C.t1 }}
           >
-            لوحة{' '}
-            <em className="not-italic" style={{ color: C.green }}>
-              التحليلات
-            </em>
-          </div>
+            لوحة التحليلات
+          </h1>
 
-          <div
-            className={`${F.mono} text-[0.72rem] tracking-[2px] mt-1`}
-            style={{ color: C.t4 }}
-          >
-            // FINANCIAL ANALYTICS //{' '}
-            <span style={{ color: C.green }}>{periodLabel}</span>
-          </div>
+          <p className={`${F.ar} mt-1 text-[0.82rem]`} style={{ color: C.t3 }}>
+            افهم أين تذهب أموالك — {periodLabel}
+          </p>
 
           <div
             className={`${F.mono} text-[0.62rem] tracking-[1px] mt-1`}
