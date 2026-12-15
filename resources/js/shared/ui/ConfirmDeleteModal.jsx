@@ -13,7 +13,7 @@ const IcoWarn = (p) => (
  *  - النسخ الثلاث المكررة (Budgets/Goals/Recurring ConfirmModal)
  * نمط ConfirmModal المرجعي حرفيًا: z-1100، رأس أحمر، صندوق تحذير، زرّان.
  *
- * props: { open, onClose, onConfirm, subject (عنصر بارز), message?, warning?, confirmLabel?, busy? }
+ * props: { open, onClose, onConfirm, subject (عنصر بارز), message?, warning?, confirmLabel?, busy?, subjectColor? }
  */
 export default function ConfirmDeleteModal({
     open,
@@ -24,6 +24,7 @@ export default function ConfirmDeleteModal({
     warning,
     confirmLabel = 'حذف نهائي',
     busy = false,
+    subjectColor,
 }) {
     if (!open) return null;
 
@@ -41,7 +42,7 @@ export default function ConfirmDeleteModal({
                         {message}
                     </div>
                     {subject != null && subject !== '' && (
-                        <div className={`${F.head} text-[1.05rem] font-bold mb-3`} style={{ color: C.t1 }}>
+                        <div className={`${F.head} text-[1.05rem] font-bold mb-3`} style={{ color: subjectColor ?? C.t1 }}>
                             {subject}
                         </div>
                     )}

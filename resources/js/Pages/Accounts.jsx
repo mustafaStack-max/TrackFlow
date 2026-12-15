@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Head, useForm, usePage } from '@inertiajs/react';
+import { Head, useForm } from '@inertiajs/react';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { COLORS as C, FONT as F } from '@/shared/lib/theme';
+import { fmtMAD } from '@/shared/lib/format';
+import { PageHeader, Btn, PlusIcon, IconButton, IcoEdit, IcoDel, StatsBar, ModalShell, ModalSubmit, ConfirmDeleteModal } from '@/shared/ui';
 
 
 const ACC_ICONS = {
@@ -69,19 +71,11 @@ const PALETTE = [
 ];
 
 /* أيقونات واجهة المستخدم */
-const IcoPlus = (p) => (<svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" {...p}><path d="M10 4v12M4 10h12" strokeLinecap="round"/></svg>);
-const IcoEdit = (p) => (<svg width="12" height="12" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.4" {...p}><path d="M14 2l4 4-10 10H4v-4L14 2z" strokeLinejoin="round"/></svg>);
-const IcoDel = (p) => (<svg width="12" height="12" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" {...p}><path d="M4 6h12M8 6V4h4v2M5 6l1 11h8l1-11" strokeLinecap="round" strokeLinejoin="round"/></svg>);
 const IcoSearch = (p) => (<svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" {...p}><circle cx="9" cy="9" r="6"/><path d="M13.5 13.5L18 18" strokeLinecap="round"/></svg>);
 const IcoClose = (p) => (<svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" {...p}><path d="M5 5l10 10M15 5L5 15" strokeLinecap="round"/></svg>);
-const IcoWarn = (p) => (<svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" {...p}><path d="M10 2l8 14H2L10 2z" strokeLinejoin="round"/><path d="M10 8v3M10 14v1" strokeLinecap="round"/></svg>);
-const IcoWallet = (p) => (<svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" {...p}><rect x="2" y="5" width="16" height="11" rx="1.5"/><path d="M2 8.5h16"/><circle cx="14.5" cy="12" r="1" fill="currentColor" stroke="none"/></svg>);
-const IcoTrendUp = (p) => (<svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" {...p}><path d="M3 15l5-5 3 3 6-7M13 6h4v4" strokeLinecap="round" strokeLinejoin="round"/></svg>);
-const IcoTrendDown = (p) => (<svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" {...p}><path d="M3 5l5 5 3-3 6 7M13 14h4v-4" strokeLinecap="round" strokeLinejoin="round"/></svg>);
 
-function fmt(n) {
-    return Number(n || 0).toLocaleString('ar-MA', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
-}
+/* ★ fmtMAD من المكتبة المشتركة (PR #1) — نفس تنسيق ar-MA لكن مصدر واحد */
+const fmt = fmtMAD;
 
 export default function Accounts({ accounts = [] }) {
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -172,46 +166,24 @@ export default function Accounts({ accounts = [] }) {
     return (
         <AuthenticatedLayout>
             <Head title="إدارة الحسابات" />
-            <div dir="rtl" className="flex flex-col gap-5">
+            <div dir="rtl" className="flex flex-col gap-6">
 
-                {/* HEADER */}
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                        <div className={`${F.head} text-[1.3rem] font-bold tracking-[3px] uppercase`} style={{ color: C.t1 }}>
-                            إدارة <em className="not-italic" style={{ color: C.green }}>الحسابات</em>
-                        </div>
-                        <div className={`${F.mono} text-[0.72rem] tracking-[2px] mt-1`} style={{ color: C.t4 }}>
-                            // ACCOUNTS MANAGEMENT // ADD · EDIT · MONITOR
-                        </div>
-                    </div>
-                    <button type="button" onClick={openCreate}
-                        className={`${F.head} flex items-center gap-2 border px-3.5 py-2 text-[0.75rem] font-semibold tracking-[1.5px] uppercase transition-colors hover:brightness-125`}
-                        style={{ borderColor: `${C.green}66`, color: C.green, background: C.greenTrace }}>
-                        <IcoPlus /> حساب جديد
-                    </button>
-                </div>
+                {/* ★ HEADER — نمط موحّد */}
+                <PageHeader
+                    title="إدارة الحسابات"
+                    subtitle="نقدي، بنكي، بطاقة، ادخار — كل أرصدتك أمامك بلونها ونوعها"
+                    actions={
+                        <Btn onClick={openCreate} icon={<PlusIcon />}>حساب جديد</Btn>
+                    }
+                />
 
-                {/* STATS */}
-<div className="grid grid-cols-2 overflow-hidden rounded-lg border md:grid-cols-4"
-    style={{ background: C.card, borderColor: C.b }}>
-    {[
-        { l: 'الثروة الإجمالية', v: fmt(stats.totalBalance), s: 'MAD', dot: C.gold },
-        { l: 'إجمالي الدخل', v: `+${fmt(stats.totalIncome)}`, s: 'MAD', dot: C.green },
-        { l: 'إجمالي المصاريف', v: `-${fmt(stats.totalExpense)}`, s: 'MAD', dot: C.red },
-        { l: 'الحسابات', v: String(stats.total), s: 'حساب نشط', dot: C.cyan },
-    ].map((x, i) => (
-        <div key={x.l} className="p-4" style={{ borderInlineStart: i ? `1px solid ${C.b}` : undefined }}>
-            <div className="flex items-center gap-1.5">
-                <span className="h-1.5 w-1.5 rounded-full" style={{ background: x.dot }} />
-                <span className={`${F.ar} text-[0.75rem]`} style={{ color: C.t4 }}>{x.l}</span>
-            </div>
-            <div className="mt-1.5 flex items-baseline gap-1.5">
-                <span className={`${F.mono} text-[1.2rem] font-bold`} style={{ color: C.t1 }}>{x.v}</span>
-                <span className={`${F.mono} text-[0.6rem]`} style={{ color: C.t4 }}>{x.s}</span>
-            </div>
-        </div>
-    ))}
-</div>
+                {/* STATS — شبكة النقاط الموحّدة */}
+                <StatsBar cols={4} items={[
+                    { label: 'الثروة الإجمالية', v: fmt(stats.totalBalance), dot: C.gold, kind: 'raw' },
+                    { label: 'إجمالي الدخل', v: `+${fmt(stats.totalIncome)}`, dot: C.green, kind: 'raw' },
+                    { label: 'إجمالي المصاريف', v: `-${fmt(stats.totalExpense)}`, dot: C.red, kind: 'raw' },
+                    { label: 'الحسابات', v: stats.total, dot: C.cyan, kind: 'count' },
+                ]} />
 
                 {/* TOOLBAR: بحث + فلترة */}
                 <div className="flex flex-wrap items-center gap-3 border p-3" style={{ background: C.card, borderColor: C.b }}>
@@ -232,7 +204,7 @@ export default function Accounts({ accounts = [] }) {
                             const count = key === 'all' ? stats.total : (stats.byType[key] || 0);
                             return (
                                 <button key={key} type="button" onClick={() => setFilter(key)}
-                                    className={`${F.head} flex items-center gap-1.5 border px-3 py-2 text-[0.7rem] font-semibold tracking-[1px] uppercase transition-colors`}
+                                    className={`${F.ar} flex items-center gap-1.5 border px-3 py-2 text-[0.75rem] font-semibold transition-colors`}
                                     style={filter === key
                                         ? { borderColor: C.green, color: C.void, background: C.green }
                                         : { borderColor: C.b, color: C.t3 }}>
@@ -249,10 +221,13 @@ export default function Accounts({ accounts = [] }) {
 
                 {/* GRID */}
                 {filtered.length === 0 ? (
-                    <div className="border p-12 text-center" style={{ background: C.card, borderColor: C.b }}>
+                    <div className="border-2 border-dashed p-14 text-center" style={{ borderColor: `${C.b}80` }}>
                         <div className={`${F.mono} text-[0.75rem] tracking-[2px]`} style={{ color: C.t4 }}>
-                            {search ? '// لا توجد نتائج مطابقة //' : '// لا توجد حسابات في هذا القسم //'}
+                            {search ? '// لا توجد نتائج مطابقة //' : '// لا توجد حسابات بعد — أضف محفظتك الأولى //'}
                         </div>
+                        {!search && (
+                            <Btn onClick={openCreate} className="mt-4" icon={<PlusIcon />}>أضف أول حساب</Btn>
+                        )}
                     </div>
                 ) : (
                     <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
@@ -288,20 +263,12 @@ export default function Accounts({ accounts = [] }) {
                                             </div>
                                         </div>
                                         <div className="flex gap-1.5 shrink-0">
-                                            <button type="button" title="تعديل" onClick={() => openEdit(account)}
-                                                className="flex h-7 w-7 items-center justify-center border transition-colors"
-                                                style={{ borderColor: C.b, color: C.t3 }}
-                                                onMouseEnter={e => { e.currentTarget.style.color = C.gold; e.currentTarget.style.borderColor = `${C.gold}66`; }}
-                                                onMouseLeave={e => { e.currentTarget.style.color = C.t3; e.currentTarget.style.borderColor = C.b; }}>
+                                            <IconButton hover="gold" title="تعديل" onClick={() => openEdit(account)}>
                                                 <IcoEdit />
-                                            </button>
-                                            <button type="button" title="حذف" onClick={() => setConfirmDelete(account)}
-                                                className="flex h-7 w-7 items-center justify-center border transition-colors"
-                                                style={{ borderColor: C.b, color: C.t3 }}
-                                                onMouseEnter={e => { e.currentTarget.style.color = C.red; e.currentTarget.style.borderColor = `${C.red}66`; }}
-                                                onMouseLeave={e => { e.currentTarget.style.color = C.t3; e.currentTarget.style.borderColor = C.b; }}>
+                                            </IconButton>
+                                            <IconButton hover="red" title="حذف" onClick={() => setConfirmDelete(account)}>
                                                 <IcoDel />
-                                            </button>
+                                            </IconButton>
                                         </div>
                                     </div>
 
@@ -343,8 +310,8 @@ export default function Accounts({ accounts = [] }) {
                         <button type="button" onClick={openCreate}
                             className="flex min-h-[220px] flex-col items-center justify-center gap-2.5 border-2 border-dashed transition-colors hover:bg-white/[0.03]"
                             style={{ borderColor: `${C.green}55` }}>
-                            <span style={{ color: C.green, opacity: 0.6 }}><IcoPlus width="24" height="24" /></span>
-                            <span className={`${F.head} text-[0.85rem] tracking-[1.5px] uppercase`} style={{ color: C.green }}>
+                            <span style={{ color: C.green, opacity: 0.6 }}><PlusIcon width="24" height="24" /></span>
+                            <span className={`${F.ar} text-[0.85rem] font-bold`} style={{ color: C.green }}>
                                 حساب جديد
                             </span>
                             <span className={`${F.mono} text-[0.55rem] tracking-[1px]`} style={{ color: C.t4 }}>
@@ -354,25 +321,10 @@ export default function Accounts({ accounts = [] }) {
                     </div>
                 )}
 
-                {/* MODAL (إنشاء / تعديل) */}
+                {/* MODAL (إنشاء / تعديل) — هيكل موحّد */}
                 {isModalOpen && (
-                    <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
-                        onClick={(e) => e.target === e.currentTarget && setIsModalOpen(false)}>
-                        <div className="w-full max-w-[500px] border shadow-2xl max-h-[90vh] overflow-y-auto" style={{ background: C.card, borderColor: C.bHot }}>
-                            <div className="flex items-center justify-between border-b px-5 py-3" style={{ borderColor: C.b, background: C.card2 }}>
-                                <div className={`${F.head} text-[0.85rem] font-bold tracking-[3px] uppercase flex items-center gap-2.5`} style={{ color: C.green }}>
-                                    {editingAccount ? <IcoEdit /> : <IcoWallet />}
-                                    {editingAccount ? `تعديل: ${editingAccount.name}` : 'حساب جديد'}
-                                </div>
-                                <button type="button" onClick={() => setIsModalOpen(false)}
-                                    className="flex h-7 w-7 items-center justify-center border transition-colors"
-                                    style={{ borderColor: C.b, color: C.t3 }}
-                                    onMouseEnter={e => { e.currentTarget.style.color = C.red; e.currentTarget.style.borderColor = `${C.red}66`; }}
-                                    onMouseLeave={e => { e.currentTarget.style.color = C.t3; e.currentTarget.style.borderColor = C.b; }}>
-                                    <IcoClose />
-                                </button>
-                            </div>
-
+                    <ModalShell open onClose={() => setIsModalOpen(false)}
+                        title={editingAccount ? `تعديل: ${editingAccount.name}` : 'حساب جديد'} maxWidth="500px">
                             <form onSubmit={handleSubmit} className="flex flex-col gap-4 p-5">
                                 {/* معاينة حية */}
                                 <div className="flex items-center gap-3 border p-3" style={{ borderColor: C.b, background: C.card2 }}>
@@ -466,52 +418,23 @@ export default function Accounts({ accounts = [] }) {
                                         style={{ background: C.card2, borderColor: C.b, color: data.color_hex }} />
                                 </div>
 
-                                <button type="submit" disabled={processing}
-                                    className={`${F.head} border p-3 text-[0.85rem] font-bold tracking-[3px] uppercase transition-colors hover:brightness-125 disabled:opacity-40`}
-                                    style={{ borderColor: `${C.green}88`, color: C.green, background: C.greenTrace }}>
-                                    {processing ? '// جاري الحفظ...' : editingAccount ? '// تحديث //' : '// حفظ //'}
-                                </button>
+                                <ModalSubmit processing={processing}>
+                                    {editingAccount ? '// تحديث //' : '// حفظ //'}
+                                </ModalSubmit>
                             </form>
-                        </div>
-                    </div>
+                    </ModalShell>
                 )}
 
-                {/* CONFIRM DELETE MODAL */}
-                {confirmDelete && (
-                    <div className="fixed inset-0 z-[1100] flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm"
-                        onClick={(e) => e.target === e.currentTarget && setConfirmDelete(null)}>
-                        <div className="w-full max-w-[400px] border shadow-2xl" style={{ background: C.card, borderColor: C.bHot }}>
-                            <div className="border-b px-5 py-3" style={{ borderColor: C.b, background: C.card2 }}>
-                                <div className={`${F.head} text-[0.82rem] font-bold tracking-[3px] uppercase flex items-center gap-2`} style={{ color: C.red }}>
-                                    <IcoWarn /> تأكيد الحذف
-                                </div>
-                            </div>
-                            <div className="p-5">
-                                <div className={`${F.ar} text-[0.85rem] leading-6 mb-1`} style={{ color: C.t1 }}>
-                                    هل تريد حذف الحساب:
-                                </div>
-                                <div className={`${F.head} text-[1.05rem] font-bold mb-3`} style={{ color: confirmDelete.color_hex }}>
-                                    {confirmDelete.name}
-                                </div>
-                                <div className={`${F.ar} text-[0.75rem] border p-2.5 mb-4`} style={{ borderColor: `${C.red}44`, color: C.t3, background: `${C.red}0d` }}>
-                                    ⚠️ هذا الإجراء لا يمكن التراجع عنه. جميع المعاملات المرتبطة بهذا الحساب ستبقى لكنها لن تُحتسب في الإجماليات.
-                                </div>
-                                <div className="flex gap-2">
-                                    <button type="button" onClick={() => setConfirmDelete(null)}
-                                        className={`${F.head} flex-1 border py-2 text-[0.75rem] font-bold tracking-[1.5px] uppercase transition-colors hover:bg-white/[0.04]`}
-                                        style={{ borderColor: C.b, color: C.t3 }}>
-                                        إلغاء
-                                    </button>
-                                    <button type="button" onClick={confirmDeleteAction}
-                                        className={`${F.head} flex-1 border py-2 text-[0.75rem] font-bold tracking-[1.5px] uppercase transition-colors hover:brightness-125`}
-                                        style={{ borderColor: `${C.red}88`, color: C.red, background: `${C.red}0d` }}>
-                                        حذف نهائي
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                )}
+                {/* تأكيد الحذف — مودال موحّد */}
+                <ConfirmDeleteModal
+                    open={!!confirmDelete}
+                    onClose={() => setConfirmDelete(null)}
+                    onConfirm={confirmDeleteAction}
+                    subject={confirmDelete?.name}
+                    subjectColor={confirmDelete?.color_hex}
+                    message="هل تريد حذف الحساب:"
+                    warning="هذا الإجراء لا يمكن التراجع عنه. جميع المعاملات المرتبطة بهذا الحساب ستبقى لكنها لن تُحتسب في الإجماليات."
+                />
             </div>
         </AuthenticatedLayout>
     );

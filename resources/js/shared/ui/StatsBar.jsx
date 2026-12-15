@@ -8,6 +8,7 @@ import { fmtMAD } from '@/shared/lib/format';
  * items: [{ label, value, dot, kind?: 'mad' | 'count' | 'text', badge?: bool, color?: string }]
  *  - mad   : يُنسّق بـ fmtMAD + لاحقة MAD
  *  - count : رقم خام (عدّاد)
+ *  - raw   : نص جاهز كما هو (إشارات +/- مثلاً) بلا لاحقة
  *  - text  : نص حر (نسبة مئوية...)
  *  - badge : يلون القيمة بلون النقطة عند > 0 (عداد «تحتاج إجراءك»)
  *  - color : يفرض لون القيمة (مثل صافٍ أحمر عند السالب)
