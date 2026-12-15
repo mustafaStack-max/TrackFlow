@@ -17,6 +17,7 @@ class PendingAction extends Model
     public const TYPE_CREATE_BUDGET = 'create_budget';
     public const TYPE_UPDATE_TRANSACTION = 'update_transaction';
     public const TYPE_UPDATE_BUDGET = 'update_budget';
+    public const TYPE_CREATE_RECURRING_RULE = 'create_recurring_rule';
 
 
     public const STATUS_PENDING = 'pending';
