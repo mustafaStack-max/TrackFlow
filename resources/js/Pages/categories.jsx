@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Head, useForm, usePage } from '@inertiajs/react';
+import { Head, useForm } from '@inertiajs/react';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { COLORS as C, FONT as F } from '@/shared/lib/theme';
+import { PageHeader, Btn, PlusIcon, IconButton, IcoEdit, IcoDel, IcoClose, StatsBar, ModalShell, ModalSubmit, ConfirmDeleteModal } from '@/shared/ui';
 
 
 /* ── مكتبة أيقونات SVG للتصنيفات ── */
@@ -24,16 +25,10 @@ const CAT_ICONS = {
 const ICON_KEYS = Object.keys(CAT_ICONS).filter(k => k !== 'default');
 
 /* أيقونات واجهة المستخدم */
-const IcoPlus = (p) => (<svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" {...p}><path d="M10 4v12M4 10h12" strokeLinecap="round"/></svg>);
-const IcoEdit = (p) => (<svg width="12" height="12" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.4" {...p}><path d="M14 2l4 4-10 10H4v-4L14 2z" strokeLinejoin="round"/></svg>);
-const IcoDel = (p) => (<svg width="12" height="12" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" {...p}><path d="M4 6h12M8 6V4h4v2M5 6l1 11h8l1-11" strokeLinecap="round" strokeLinejoin="round"/></svg>);
 const IcoSearch = (p) => (<svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" {...p}><circle cx="9" cy="9" r="6"/><path d="M13.5 13.5L18 18" strokeLinecap="round"/></svg>);
-const IcoClose = (p) => (<svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" {...p}><path d="M5 5l10 10M15 5L5 15" strokeLinecap="round"/></svg>);
-const IcoWarn = (p) => (<svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" {...p}><path d="M10 2l8 14H2L10 2z" strokeLinejoin="round"/><path d="M10 8v3M10 14v1" strokeLinecap="round"/></svg>);
 const IcoTrend = (p) => (<svg width="10" height="10" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" {...p}><path d="M3 15l5-5 3 3 6-7M13 6h4v4" strokeLinecap="round" strokeLinejoin="round"/></svg>);
 const IcoShield = (p) => (<svg width="11" height="11" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" {...p}><path d="M10 2l7 3v5c0 4-3 7-7 8-4-1-7-4-7-8V5l7-3z" strokeLinejoin="round"/></svg>);
 const IcoPalette = (p) => (<svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" {...p}><path d="M10 2a8 8 0 1 0 0 16c1.5 0 2-1 2-2s-1-1.5-1-2.5 1-1.5 2.5-1.5H15a3 3 0 0 0 3-3 8 8 0 0 0-8-7z" strokeLinejoin="round"/><circle cx="7" cy="8" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="7" r="1" fill="currentColor" stroke="none"/><circle cx="14" cy="10" r="1" fill="currentColor" stroke="none"/></svg>);
-const IcoStack = (p) => (<svg width="11" height="11" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" {...p}><path d="M10 3l7 3.5L10 10 3 6.5 10 3zM3 10l7 3.5L17 10M3 13.5l7 3.5 7-3.5" strokeLinejoin="round"/></svg>);
 
 const PALETTE = [
     '#00e676', '#00d4ff', '#ffab00', '#ff3d5a', '#b388ff',
@@ -125,47 +120,24 @@ export default function Categories({ Categories = [] }) {
     return (
         <AuthenticatedLayout>
             <Head title="إدارة التصنيفات" />
-            <div dir="rtl" className="flex flex-col gap-5">
+            <div dir="rtl" className="flex flex-col gap-6">
 
-                {/* ══ HEADER ══ */}
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div>
-                        <div className={`${F.head} text-[1.3rem] font-bold tracking-[3px] uppercase flex items-center gap-2.5`} style={{ color: C.t1 }}>
-                            <span style={{ color: C.green }}><IcoStack width="18" height="18" /></span>
-                            إدارة <em className="not-italic" style={{ color: C.green }}>التصنيفات</em>
-                        </div>
-                        <div className={`${F.mono} text-[0.72rem] tracking-[2px] mt-1`} style={{ color: C.t4 }}>
-                            // CATEGORIES MANAGEMENT // ORGANIZE YOUR TRANSACTIONS
-                        </div>
-                    </div>
-                    <button type="button" onClick={openCreate}
-                        className={`${F.head} flex items-center gap-1.5 border px-[16px] py-[7px] text-[0.82rem] font-bold tracking-[1.5px] uppercase transition-colors hover:bg-[#00e676] hover:text-[#040507]`}
-                        style={{ borderColor: C.green, color: C.green }}>
-                        <IcoPlus /> تصنيف جديد
-                    </button>
-                </div>
+                {/* ══ HEADER — نمط موحّد ══ */}
+                <PageHeader
+                    title="إدارة التصنيفات"
+                    subtitle="نظّم معاملاتك في فئات — أضف خاصة بك أو استعمل فئات النظام"
+                    actions={
+                        <Btn onClick={openCreate} icon={<PlusIcon />}>تصنيف جديد</Btn>
+                    }
+                />
 
-                {/* ══ STATS — أرقام بيضاء + عناوين t4 + نقاط ملونة صغيرة فقط ══ */}
-                <div className="grid grid-cols-2 overflow-hidden border md:grid-cols-4"
-                    style={{ background: C.card, borderColor: C.b }}>
-                    {[
-                        { l: 'إجمالي التصنيفات', v: stats.total, dot: C.cyan, s: 'تصنيف' },
-                        { l: 'تصنيفات النظام', v: stats.system, dot: C.green, s: 'محمية' },
-                        { l: 'تصنيفات مخصصة', v: stats.custom, dot: C.gold, s: 'من إنشائك' },
-                        { l: 'إجمالي الاستخدام', v: stats.totalUsage, dot: C.red, s: 'عملية' },
-                    ].map((x, i) => (
-                        <div key={x.l} className="p-4" style={{ borderInlineStart: i ? `1px solid ${C.b}` : undefined }}>
-                            <div className="flex items-center gap-1.5">
-                                <span className="h-1.5 w-1.5 rounded-full" style={{ background: x.dot }} />
-                                <span className={`${F.ar} text-[0.72rem]`} style={{ color: C.t4 }}>{x.l}</span>
-                            </div>
-                            <div className="mt-1.5 flex items-baseline gap-1.5">
-                                <span className={`${F.mono} text-[1.2rem] font-bold`} style={{ color: C.t1 }}>{x.v}</span>
-                                <span className={`${F.ar} text-[0.6rem]`} style={{ color: C.t4 }}>{x.s}</span>
-                            </div>
-                        </div>
-                    ))}
-                </div>
+                {/* ══ STATS — شبكة النقاط الموحّدة ══ */}
+                <StatsBar cols={4} items={[
+                    { label: 'إجمالي التصنيفات', v: stats.total, dot: C.cyan, kind: 'count' },
+                    { label: 'تصنيفات النظام', v: stats.system, dot: C.green, kind: 'count' },
+                    { label: 'تصنيفات مخصصة', v: stats.custom, dot: C.gold, kind: 'count' },
+                    { label: 'إجمالي الاستخدام', v: stats.totalUsage, dot: C.red, kind: 'count' },
+                ]} />
 
                 {/* ══ TOOLBAR ══ */}
                 <div className="flex flex-wrap items-center gap-3 border p-3" style={{ background: C.card, borderColor: C.b }}>
@@ -176,7 +148,7 @@ export default function Categories({ Categories = [] }) {
                             className={`${F.ar} flex-1 bg-transparent text-[0.78rem] outline-none`}
                             style={{ color: C.t1 }} />
                         {search && (
-                            <button type="button" onClick={() => setSearch('')} className="text-slate-500 hover:text-white">
+                            <button type="button" onClick={() => setSearch('')} style={{ color: C.t4 }}>
                                 <IcoClose />
                             </button>
                         )}
@@ -184,7 +156,7 @@ export default function Categories({ Categories = [] }) {
                     <div className="flex items-center gap-1">
                         {Object.entries(FILTERS).map(([key, def]) => (
                             <button key={key} type="button" onClick={() => setFilter(key)}
-                                className={`${F.head} flex items-center gap-1.5 border px-3 py-2 text-[0.7rem] font-semibold tracking-[1px] uppercase transition-colors`}
+                                className={`${F.ar} flex items-center gap-1.5 border px-3 py-2 text-[0.75rem] font-semibold transition-colors`}
                                 style={filter === key
                                     ? { borderColor: C.green, color: C.void, background: C.green }
                                     : { borderColor: C.b, color: C.t3 }}>
@@ -275,7 +247,7 @@ export default function Categories({ Categories = [] }) {
 
                                     {/* ★ شريط التقدم: مسار محايد + تعبئة بشفافية 0.75 */}
                                     <div className="mt-3 h-1 rounded-full overflow-hidden"
-                                        style={{ background: 'rgba(148,163,184,0.08)' }}>
+                                        style={{ background: `${C.b}88` }}>
                                         <div className="h-full rounded-full transition-all duration-500"
                                             style={{
                                                 width: `${pct}%`,
@@ -293,32 +265,18 @@ export default function Categories({ Categories = [] }) {
                             style={{ borderColor: `${C.t4}55` }}
                             onMouseEnter={e => e.currentTarget.style.borderColor = `${C.t4}99`}
                             onMouseLeave={e => e.currentTarget.style.borderColor = `${C.t4}55`}>
-                            <span style={{ color: C.t3, opacity: 0.7 }}><IcoPlus width="22" height="22" /></span>
-                            <span className={`${F.head} text-[0.78rem] tracking-[1.5px] uppercase`} style={{ color: C.t3 }}>
+                            <span style={{ color: C.t3, opacity: 0.7 }}><PlusIcon width="22" height="22" /></span>
+                            <span className={`${F.ar} text-[0.82rem] font-bold`} style={{ color: C.t3 }}>
                                 تصنيف جديد
                             </span>
                         </button>
                     </div>
                 )}
 
-                {/* ══ MODAL (إنشاء / تعديل) ══ */}
+                {/* ══ MODAL — هيكل موحّد ══ */}
                 {isModalOpen && (
-                    <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
-                        onClick={(e) => e.target === e.currentTarget && setIsModalOpen(false)}>
-                        <div className="w-full max-w-[460px] border shadow-2xl" style={{ background: C.card, borderColor: C.bHot }}>
-                            <div className="flex items-center justify-between border-b px-5 py-3" style={{ borderColor: C.b, background: C.card2 }}>
-                                <div className={`${F.head} text-[0.85rem] font-bold tracking-[3px] uppercase flex items-center gap-2.5`} style={{ color: C.green }}>
-                                    {modalMode === 'edit' ? <IcoEdit /> : <IcoPalette />}
-                                    {modalMode === 'edit' ? `تعديل: ${data.name || '—'}` : 'تصنيف جديد'}
-                                </div>
-                                <button type="button" onClick={() => setIsModalOpen(false)}
-                                    className="flex h-7 w-7 items-center justify-center border transition-colors"
-                                    style={{ borderColor: C.b, color: C.t3 }}
-                                    onMouseEnter={e => { e.currentTarget.style.color = C.red; e.currentTarget.style.borderColor = `${C.red}66`; }}
-                                    onMouseLeave={e => { e.currentTarget.style.color = C.t3; e.currentTarget.style.borderColor = C.b; }}>
-                                    <IcoClose />
-                                </button>
-                            </div>
+                    <ModalShell open onClose={() => setIsModalOpen(false)}
+                        title={modalMode === 'edit' ? `تعديل: ${data.name || '—'}` : 'تصنيف جديد'} maxWidth="460px">
                             <form onSubmit={handleSubmit} className="flex flex-col gap-4 p-5">
                                 {/* معاينة حية */}
                                 <div className="flex items-center gap-3 border p-3" style={{ borderColor: C.b, background: C.card2 }}>
@@ -393,52 +351,23 @@ export default function Categories({ Categories = [] }) {
                                         style={{ background: C.card2, borderColor: C.b, color: data.color_hex }} />
                                 </div>
 
-                                <button type="submit" disabled={processing}
-                                    className={`${F.head} border p-3 text-[0.85rem] font-bold tracking-[3px] uppercase transition-colors hover:brightness-125 disabled:opacity-40`}
-                                    style={{ borderColor: `${C.cyan}88`, color: C.cyan, background: `${C.cyan}0d` }}>
-                                    {processing ? '// جاري الحفظ...' : modalMode === 'edit' ? '// تحديث //' : '// حفظ //'}
-                                </button>
+                                <ModalSubmit processing={processing}>
+                                    {modalMode === 'edit' ? '// تحديث //' : '// حفظ //'}
+                                </ModalSubmit>
                             </form>
-                        </div>
-                    </div>
+                    </ModalShell>
                 )}
 
-                {/* ══ CONFIRM DELETE MODAL ══ */}
-                {confirmDelete && (
-                    <div className="fixed inset-0 z-[1100] flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm"
-                        onClick={(e) => e.target === e.currentTarget && setConfirmDelete(null)}>
-                        <div className="w-full max-w-[380px] border shadow-2xl" style={{ background: C.card, borderColor: C.bHot }}>
-                            <div className="border-b px-5 py-3" style={{ borderColor: C.b, background: C.card2 }}>
-                                <div className={`${F.head} text-[0.82rem] font-bold tracking-[3px] uppercase flex items-center gap-2`} style={{ color: C.red }}>
-                                    <IcoWarn /> تأكيد الحذف
-                                </div>
-                            </div>
-                            <div className="p-5">
-                                <div className={`${F.ar} text-[0.85rem] leading-6 mb-1`} style={{ color: C.t1 }}>
-                                    هل تريد حذف التصنيف:
-                                </div>
-                                <div className={`${F.head} text-[1.05rem] font-bold mb-3`} style={{ color: confirmDelete.color_hex }}>
-                                    {confirmDelete.name}
-                                </div>
-                                <div className={`${F.ar} text-[0.75rem] border p-2.5 mb-4`} style={{ borderColor: `${C.red}44`, color: C.t3, background: `${C.red}0d` }}>
-                                    ⚠️ هذا الإجراء لا يمكن التراجع عنه. العمليات المرتبطة بهذا التصنيف ستبقى لكنها لن تظهر تحت أي فئة.
-                                </div>
-                                <div className="flex gap-2">
-                                    <button type="button" onClick={() => setConfirmDelete(null)}
-                                        className={`${F.head} flex-1 border py-2 text-[0.75rem] font-bold tracking-[1.5px] uppercase transition-colors hover:bg-white/[0.04]`}
-                                        style={{ borderColor: C.b, color: C.t3 }}>
-                                        إلغاء
-                                    </button>
-                                    <button type="button" onClick={confirmDeleteAction}
-                                        className={`${F.head} flex-1 border py-2 text-[0.75rem] font-bold tracking-[1.5px] uppercase transition-colors hover:brightness-125`}
-                                        style={{ borderColor: `${C.red}88`, color: C.red, background: `${C.red}0d` }}>
-                                        حذف نهائي
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                )}
+                {/* ══ تأكيد الحذف — مودال موحّد ══ */}
+                <ConfirmDeleteModal
+                    open={!!confirmDelete}
+                    onClose={() => setConfirmDelete(null)}
+                    onConfirm={confirmDeleteAction}
+                    subject={confirmDelete?.name}
+                    subjectColor={confirmDelete?.color_hex}
+                    message="هل تريد حذف التصنيف:"
+                    warning="هذا الإجراء لا يمكن التراجع عنه. العمليات المرتبطة بهذا التصنيف ستبقى لكنها لن تظهر تحت أي فئة."
+                />
             </div>
         </AuthenticatedLayout>
     );
