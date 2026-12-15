@@ -4,15 +4,12 @@ import { Head, useForm } from '@inertiajs/react';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { COLORS as C, FONT as F } from '@/shared/lib/theme';
 import { fmtMAD } from '@/shared/lib/format';
+import { PageHeader, Btn, PlusIcon, IconButton, IcoEdit, IcoDel, StatsBar, ModalShell, ModalSubmit, ConfirmDeleteModal } from '@/shared/ui';
 
 const PAGE_SIZE = 10;
 
 /* ── icons ── */
-const IcoPlus = (p) => (<svg width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" {...p}><line x1="10" y1="3" x2="10" y2="17" strokeLinecap="round" /><line x1="3" y1="10" x2="17" y2="10" strokeLinecap="round" /></svg>);
 const IcoSwap = (p) => (<svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" {...p}><path d="M3 7h12l-3-3M17 13H5l3 3" strokeLinecap="round" strokeLinejoin="round" /></svg>);
-const IcoEdit = (p) => (<svg width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.3" {...p}><path d="M14 2l4 4-10 10H4v-4L14 2z" strokeLinejoin="round" /></svg>);
-const IcoDel = (p) => (<svg width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.4" {...p}><polyline points="4,6 16,6" strokeLinecap="round" /><path d="M8 6V4h4v2" strokeWidth="1.3" strokeLinecap="round" /><path d="M5 6l1 11h8l1-11" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" /></svg>);
-const IcoChevron = (p) => (<svg width="12" height="12" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" {...p}><path d="M5 8l5 5 5-5" strokeLinecap="round" strokeLinejoin="round" /></svg>);
 const IcoArrowLeft = (p) => (<svg width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" {...p}><path d="M17 10H4m5-6l-6 6 6 6" strokeLinecap="round" strokeLinejoin="round" /></svg>);
 
 function fmtDate(iso) {
@@ -27,13 +24,14 @@ function toInputDatetime(iso) {
     return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
-const inputCls = `${F.ar} w-full border px-3 py-2 text-[0.8rem] outline-none transition-colors focus:border-[rgba(0,230,118,0.45)]`;
-const inputStyle = { background: C.card2, borderColor: C.b, color: C.t1 };
+const inputCls = `${F.ar} w-full border px-3 py-2 text-[0.8rem] outline-none transition-colors focus:border-[var(--focus-b)]`;
+const inputStyle = { background: C.card2, borderColor: C.b, color: C.t1, '--focus-b': `${C.green}73` };
 const Err = ({ msg }) => msg ? <div className={`${F.mono} text-[0.68rem] mt-1`} style={{ color: C.red }}>{msg}</div> : null;
 
 export default function Transfers({ transfers = [], accounts = [] }) {
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editing, setEditing] = useState(null);
+    const [deleting, setDeleting] = useState(null);
     const [page, setPage] = useState(1);
 
     const { data, setData, post, put, delete: destroy, processing, errors, reset, clearErrors } = useForm({
@@ -95,8 +93,12 @@ export default function Transfers({ transfers = [], accounts = [] }) {
         else post(route('transfers.store'), { ...opts, data: payload });
     };
 
-    const handleDelete = (id) => {
-        if (confirm('هل تريد حذف هذا التحويل؟ سيُرجع المبلغ إلى الحساب المصدر.')) destroy(route('transfers.destroy', id));
+    const confirmDelete = () => {
+        if (!deleting) return;
+        destroy(route('transfers.destroy', deleting.id), {
+            preserveScroll: true,
+            onSuccess: () => setDeleting(null),
+        });
     };
 
     const fromAcc = accounts.find(a => a.id === Number(data.from_account_id));
@@ -107,23 +109,15 @@ export default function Transfers({ transfers = [], accounts = [] }) {
     return (
         <AuthenticatedLayout>
             <Head title="التحويلات بين الحسابات" />
-            <div dir="rtl" className="flex flex-col gap-5">
-                {/* HEADER */}
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                        <div className={`${F.head} text-[1.3rem] font-bold tracking-[3px] uppercase`} style={{ color: C.t1 }}>
-                            التحويلات <em className="not-italic" style={{ color: C.cyan }}>بين الحسابات</em>
-                        </div>
-                        <div className={`${F.mono} text-[0.72rem] tracking-[2px] mt-1`} style={{ color: C.t4 }}>
-                            // TRANSFERS — سحب البنك ← المحفظة، دون تسريب في الإحصائيات //
-                        </div>
-                    </div>
-                    <button type="button" onClick={openCreateModal}
-                        className={`${F.head} flex items-center gap-1.5 border px-[16px] py-[7px] text-[0.82rem] font-bold tracking-[1.5px] uppercase transition-colors hover:bg-[#00d4ff] hover:text-[#040507]`}
-                        style={{ borderColor: C.cyan, color: C.cyan }}>
-                        <IcoPlus /> تحويل جديد
-                    </button>
-                </div>
+            <div dir="rtl" className="flex flex-col gap-6">
+                {/* ★ HEADER — نمط موحّد */}
+                <PageHeader
+                    title="التحويلات بين الحسابات"
+                    subtitle="سحب من البنك إلى المحفظة — تتحرك الأرصدة وتبقى خارج الإحصائيات"
+                    actions={
+                        <Btn onClick={openCreateModal} icon={<PlusIcon />}>تحويل جديد</Btn>
+                    }
+                />
 
                 {/* لماذا هذه الصفحة — توضيح العزل للمستخدم */}
                 <div className="border px-5 py-3.5" style={{ background: `${C.cyan}0a`, borderColor: `${C.cyan}33` }}>
@@ -134,21 +128,12 @@ export default function Transfers({ transfers = [], accounts = [] }) {
                     </div>
                 </div>
 
-                {/* SUMMARY */}
-                <div className="border px-5 py-4 flex flex-wrap items-center gap-6" style={{ background: C.card, borderColor: C.b }}>
-                    <div>
-                        <div className={`${F.mono} text-[0.58rem] tracking-[2px] mb-1`} style={{ color: C.t4 }}>عدد التحويلات</div>
-                        <div className={`${F.mono} text-[1.15rem]`} style={{ color: C.cyan }}>{stats.count}</div>
-                    </div>
-                    <div>
-                        <div className={`${F.mono} text-[0.58rem] tracking-[2px] mb-1`} style={{ color: C.t4 }}>إجمالي المُحوَّل</div>
-                        <div className={`${F.mono} text-[1.15rem]`} style={{ color: C.t2 }}>{fmtMAD(stats.total)} MAD</div>
-                    </div>
-                    <div>
-                        <div className={`${F.mono} text-[0.58rem] tracking-[2px] mb-1`} style={{ color: C.t4 }}>إجمالي الرسوم</div>
-                        <div className={`${F.mono} text-[1.15rem]`} style={{ color: C.amber }}>{fmtMAD(stats.fees)} MAD</div>
-                    </div>
-                </div>
+                {/* SUMMARY — شبكة النقاط الموحّدة */}
+                <StatsBar cols={3} items={[
+                    { label: 'عدد التحويلات', v: stats.count, dot: C.cyan, kind: 'count' },
+                    { label: 'إجمالي المُحوَّل', v: stats.total, dot: C.gold, kind: 'mad' },
+                    { label: 'إجمالي الرسوم', v: stats.fees, dot: C.amber, kind: 'mad', color: Number(stats.fees) > 0 ? C.amber : C.t1 },
+                ]} />
 
                 {/* TABLE */}
                 <div className="border overflow-hidden" style={{ background: C.card, borderColor: C.b }}>
@@ -168,7 +153,8 @@ export default function Transfers({ transfers = [], accounts = [] }) {
                             </thead>
                             <tbody>
                                 {pageRows.map((t, i) => (
-                                    <tr key={t.id} className="border-t transition-colors hover:bg-[rgba(0,212,255,0.05)]" style={{ borderColor: 'rgba(0,212,255,0.06)' }}>
+                                    <tr key={t.id} className="border-t transition-colors hover:bg-[var(--row-hover)]"
+                                        style={{ borderColor: C.b, '--row-hover': C.greenTrace }}>
                                         <td className={`${F.mono} px-4 py-2.5 text-[0.72rem]`} style={{ color: C.t4 }}>{(page - 1) * PAGE_SIZE + i + 1}</td>
                                         <td className="px-4 py-2.5">
                                             <span className={`${F.mono} text-[0.72rem]`} style={{ color: t.from_account?.color_hex || C.red }}>
@@ -193,16 +179,12 @@ export default function Transfers({ transfers = [], accounts = [] }) {
                                         <td className={`${F.mono} px-4 py-2.5 text-[0.7rem]`} style={{ color: C.t3 }}>{fmtDate(t.transfer_date)}</td>
                                         <td className="px-4 py-2.5">
                                             <div className="flex gap-1.5">
-                                                <button type="button" title="تعديل" onClick={() => openEditModal(t)}
-                                                    className="w-[26px] h-[26px] flex items-center justify-center border transition-colors hover:border-[#ffc107] hover:text-[#ffc107] hover:bg-[rgba(255,193,7,0.1)]"
-                                                    style={{ borderColor: C.b, color: C.t3 }}>
+                                                <IconButton hover="gold" title="تعديل" onClick={() => openEditModal(t)}>
                                                     <IcoEdit />
-                                                </button>
-                                                <button type="button" title="حذف" onClick={() => handleDelete(t.id)}
-                                                    className="w-[26px] h-[26px] flex items-center justify-center border transition-colors hover:border-[rgba(255,61,90,0.3)] hover:text-[#ff3d5a] hover:bg-[rgba(255,61,90,0.1)]"
-                                                    style={{ borderColor: C.b, color: C.t3 }}>
+                                                </IconButton>
+                                                <IconButton hover="red" title="حذف" onClick={() => setDeleting(t)}>
                                                     <IcoDel />
-                                                </button>
+                                                </IconButton>
                                             </div>
                                         </td>
                                     </tr>
@@ -234,21 +216,10 @@ export default function Transfers({ transfers = [], accounts = [] }) {
                     )}
                 </div>
 
-                {/* ══ MODAL ══ */}
+                {/* ══ MODAL — هيكل موحّد ══ */}
                 {isModalOpen && (
-                    <div className="fixed inset-0 bg-black/85 backdrop-blur-[6px] z-[1000] flex items-center justify-center p-5"
-                        onClick={(e) => e.target === e.currentTarget && setIsModalOpen(false)}>
-                        <div className="w-full max-w-[480px] border shadow-[0_0_80px_rgba(0,212,255,0.08)] max-h-[92vh] overflow-y-auto"
-                            style={{ background: C.card, borderColor: C.bHot }}>
-                            <div className="flex items-center justify-between px-5 py-[15px] border-b sticky top-0 z-10" style={{ borderColor: C.b, background: C.card2 }}>
-                                <div className={`${F.head} text-[0.92rem] font-bold tracking-[3px] uppercase flex items-center gap-2`} style={{ color: C.cyan }}>
-                                    <IcoSwap /> {editing ? 'تعديل تحويل' : 'تحويل جديد'}
-                                </div>
-                                <button type="button" onClick={() => setIsModalOpen(false)}
-                                    className={`${F.mono} w-[30px] h-[30px] flex items-center justify-center border transition-colors hover:border-[rgba(255,61,90,0.3)] hover:text-[#ff3d5a] hover:bg-[rgba(255,61,90,0.1)]`}
-                                    style={{ borderColor: C.b, color: C.t2 }}>✕</button>
-                            </div>
-
+                    <ModalShell open onClose={() => setIsModalOpen(false)}
+                        title={editing ? 'تعديل تحويل' : 'تحويل جديد'} maxWidth="480px">
                             <form onSubmit={handleSubmit} className="p-5 flex flex-col gap-4">
                                 {/* FROM */}
                                 <div>
@@ -330,15 +301,22 @@ export default function Transfers({ transfers = [], accounts = [] }) {
                                     </div>
                                 )}
 
-                                <button type="submit" disabled={processing}
-                                    className={`${F.head} border p-3 text-[0.92rem] font-bold tracking-[3px] uppercase transition-colors w-full disabled:opacity-40 disabled:cursor-not-allowed`}
-                                    style={{ borderColor: C.cyan, color: C.cyan }}>
-                                    {processing ? '// جارٍ التنفيذ...' : '// تنفيذ التحويل //'}
-                                </button>
+                                <ModalSubmit processing={processing} busyLabel="// جارٍ التنفيذ...">
+                                    // تنفيذ التحويل //
+                                </ModalSubmit>
                             </form>
-                        </div>
-                    </div>
+                    </ModalShell>
                 )}
+
+                {/* ══ تأكيد الحذف — مودال موحّد بدل confirm() ══ */}
+                <ConfirmDeleteModal
+                    open={!!deleting}
+                    onClose={() => setDeleting(null)}
+                    onConfirm={confirmDelete}
+                    subject={deleting ? `${deleting.from_account?.name || '—'} ← ${deleting.to_account?.name || '—'} (${fmtMAD(deleting.amount)} MAD)` : ''}
+                    message="هل تريد حذف هذا التحويل؟"
+                    warning="سيُرجع المبلغ إلى الحساب المصدر ولا يمكن التراجع عن هذا الإجراء."
+                />
             </div>
         </AuthenticatedLayout>
     );
