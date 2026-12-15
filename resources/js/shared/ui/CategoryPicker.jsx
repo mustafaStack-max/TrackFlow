@@ -211,7 +211,7 @@ function CategoryPicker({ value, onChange, categories = [], error, placeholder =
 
     /* ── مظهر الحقل ── */
     const fieldCls = `${F.ar} w-full flex items-center justify-between gap-2 border px-3 py-2 text-[0.8rem] text-right
-        outline-none transition-colors cursor-pointer focus:border-[rgba(0,230,118,0.45)]`;
+        outline-none transition-colors cursor-pointer focus:border-[var(--focus-b)]`;
 
     /* ════════════════════════════════════════════════════════
      * العرض
@@ -230,6 +230,7 @@ function CategoryPicker({ value, onChange, categories = [], error, placeholder =
                     background: C.card2,
                     borderColor: error ? C.red : C.b,
                     color: selected ? C.t1 : C.t3,
+                    '--focus-b': `${C.green}73`,
                 }}
             >
                 <span className="flex items-center gap-2 min-w-0">

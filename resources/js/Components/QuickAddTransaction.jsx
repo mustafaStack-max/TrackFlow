@@ -29,8 +29,8 @@ const toInputDatetime = (iso) => {
     return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
 };
 
-const inputCls = `${F.ar} w-full border px-3 py-2 text-[0.8rem] outline-none transition-colors focus:border-[rgba(0,230,118,0.45)]`;
-const inputStyle = { background: C.card2, borderColor: C.b, color: C.t1 };
+const inputCls = `${F.ar} w-full border px-3 py-2 text-[0.8rem] outline-none transition-colors focus:border-[var(--focus-b)]`;
+const inputStyle = { background: C.card2, borderColor: C.b, color: C.t1, '--focus-b': `${C.green}73` };
 const Err = ({ msg }) => (msg ? <div className={`${F.mono} text-[0.68rem] mt-1`} style={{ color: C.red }}>{msg}</div> : null);
 
 export default function QuickAddTransaction({ categories = [], accounts = [] }) {
@@ -132,7 +132,7 @@ export default function QuickAddTransaction({ categories = [], accounts = [] }) 
                 </button>
                 <button type="button" onClick={() => openModal('transfer')} title="تحويل بين حسابين"
                     className="flex h-9 items-center gap-2 rounded-md px-3 transition-all hover:brightness-125"
-                    style={{ border: `1px solid ${C.cyan}44`, color: C.cyan, background: 'rgba(0,212,255,0.07)' }}>
+                    style={{ border: `1px solid ${C.cyan}44`, color: C.cyan, background: `${C.cyan}12` }}>
                     <IcoSwap />
                     <span className={`${F.ar} hidden sm:inline text-[0.72rem] font-bold`}>تحويل</span>
                 </button>
@@ -142,21 +142,21 @@ export default function QuickAddTransaction({ categories = [], accounts = [] }) 
             {open && createPortal(
                 <div className="fixed inset-0 bg-black/85 backdrop-blur-[6px] z-[1000] flex items-center justify-center p-5"
                     onClick={(e) => e.target === e.currentTarget && setOpen(false)}>
-                    <div className="w-full max-w-[480px] border shadow-[0_0_80px_rgba(0,230,118,0.1)] max-h-[92vh] overflow-y-auto"
+                    <div className="w-full max-w-[480px] border shadow-2xl max-h-[92vh] overflow-y-auto"
                         style={{ background: C.card, borderColor: C.bHot }}>
                         <div className="flex items-center justify-between px-5 py-[15px] border-b sticky top-0 z-10" style={{ borderColor: C.b, background: C.card2 }}>
                             <div className={`${F.head} text-[0.92rem] font-bold tracking-[3px] uppercase flex items-center gap-2`} style={{ color: mode === 'transfer' ? C.cyan : C.green }}>
                                 {mode === 'transfer' ? <><IcoSwap /> تحويل سريع</> : <><IcoBolt /> عملية سريعة</>}
                             </div>
                             <button type="button" onClick={() => setOpen(false)}
-                                className={`${F.mono} w-[30px] h-[30px] flex items-center justify-center border transition-colors hover:border-[rgba(255,61,90,0.3)] hover:text-[#ff3d5a] hover:bg-[rgba(255,61,90,0.1)]`}
-                                style={{ borderColor: C.b, color: C.t2 }}>✕</button>
+                                className={`${F.mono} w-[30px] h-[30px] flex items-center justify-center border transition-colors hover:border-[var(--hcb)] hover:text-[var(--hc)]`}
+                                style={{ borderColor: C.b, color: C.t2, '--hc': C.red, '--hcb': `${C.red}88` }}>✕</button>
                         </div>
 
                         <form onSubmit={handleSubmit} className="p-5 flex flex-col gap-4">
                             {mode === 'transfer' ? (<>
                             {/* ═══════ وضع التحويل ═══════ */}
-                            <div className="rounded-md border px-3.5 py-2.5" style={{ borderColor: `${C.cyan}33`, background: 'rgba(0,212,255,0.06)' }}>
+                            <div className="rounded-md border px-3.5 py-2.5" style={{ borderColor: `${C.cyan}33`, background: `${C.cyan}0f` }}>
                                 <div className={`${F.ar} text-[0.72rem] leading-6`} style={{ color: C.t2 }}>
                                     التحويل ينقل المال بين حسابينك — يتحرك الرصيدان فورًا،
                                     <span style={{ color: C.cyan, fontWeight: 700 }}> ولا يُحسب مصروفًا ولا دخلًا</span> في أي إحصائية.
@@ -226,7 +226,7 @@ export default function QuickAddTransaction({ categories = [], accounts = [] }) 
                                 if (!from || data.amount === '') return null;
                                 const after = Number(from.balance) - Number(data.amount || 0) - Number(data.fee || 0);
                                 return (
-                                    <div className="border px-4 py-3" style={{ borderColor: after < 0 ? `${C.red}44` : `${C.cyan}33`, background: after < 0 ? 'rgba(255,92,92,0.06)' : 'rgba(0,212,255,0.06)' }}>
+                                    <div className="border px-4 py-3" style={{ borderColor: after < 0 ? `${C.red}44` : `${C.cyan}33`, background: after < 0 ? `${C.red}0f` : `${C.cyan}0f` }}>
                                         <div className={`${F.mono} text-[0.62rem] tracking-[1.5px] mb-2`} style={{ color: C.t4 }}>// معاينة الأثر</div>
                                         <div className="flex items-center justify-between text-[0.72rem]">
                                             <span className={F.ar} style={{ color: C.t3 }}>رصيد «{from.name}» بعد التحويل</span>

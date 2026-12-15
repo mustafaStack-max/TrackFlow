@@ -69,8 +69,8 @@ export default function RecentTransactionsTable({ recent = [], periodLabel }) {
             {recent.map((t, i) => (
               <tr
                 key={t.id}
-                className="border-t transition-colors hover:bg-[rgba(0,230,118,0.05)]"
-                style={{ borderColor: 'rgba(0,230,118,0.05)' }}
+                className="border-t transition-colors hover:bg-[var(--row-hover)]"
+                style={{ borderColor: C.b, '--row-hover': C.greenTrace }}
               >
                 <td
                   className={`${F.mono} px-4 py-2.5 text-[0.72rem]`}
