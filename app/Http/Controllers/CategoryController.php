@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\CategoryRequest;
 use App\Models\Category;
+use App\Models\RecurringRule;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 
@@ -55,7 +56,7 @@ class CategoryController extends Controller
 
     public function destroy(Request $request, Category $category)
     {
-   
+
         if ($category->is_system) {
             return redirect()->back()->with([
                 'success' => false,
@@ -65,7 +66,9 @@ class CategoryController extends Controller
 
         $this->authorize('delete' , $category) ;
 
-        $category->delete();
+        /* ★ فحص قبل الحذف — كان الحذف الناعم يقع أولًا ثم يُكتشف
+         * الارتباط، فتختفي الفئة رغم رسالة «لا يمكن الحذف»
+         * (خلل مصاحب موثق في خطة الالتزامات §16). */
         if ($category->transactions()->exists()) {
             return redirect()->back()->with([
                 'success' => false,
@@ -73,6 +76,17 @@ class CategoryController extends Controller
             ]);
         }
 
+        /* ★ فئات الالتزامات المتكررة النشطة محمية بنفس الفلسفة:
+         * restrictOnDelete يمنع الحذف الفعلي على مستوى DB، وهنا نمنع
+         * الحذف الناعم لقاعدة نشطة — أوقف الالتزام أولًا. */
+        if (RecurringRule::where('category_id', $category->id)->active()->exists()) {
+            return redirect()->back()->with([
+                'success' => false,
+                'message' => 'لا يمكن حذف تصنيف مرتبط بالتزام متكرر نشط — أوقف الالتزام أو احذفه أولًا',
+            ]);
+        }
+
+        $category->delete();
 
         return redirect()->back()->with([
             'success' => true,

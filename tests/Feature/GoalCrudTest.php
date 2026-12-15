@@ -21,7 +21,7 @@ class GoalCrudTest extends TestCase
         $res->assertRedirect(route('login'));
     }
 
-    public function test_index renders_page_with_goals(): void
+    public function test_index_renders_page_with_goals(): void
     {
         $user = User::factory()->create();
         FinancialGoal::factory()->count(2)->create(['user_id' => $user->id]);

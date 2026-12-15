@@ -5,14 +5,18 @@ namespace App\Services\Agent;
 use App\Models\Account;
 use App\Models\Budget;
 use App\Models\Category;
+use App\Models\RecurringOccurrence;
+use App\Models\RecurringRule;
 use App\Models\Transaction;
 use App\Models\User;
 use App\Services\AnalyticsService;
 use App\Services\BudgetService;
+use App\Services\RecurringRuleService;
 use App\Services\TransactionService;
 use App\Support\DateRangeResolver;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class FinancialToolsService
 {
@@ -20,6 +24,7 @@ class FinancialToolsService
         protected AnalyticsService $analytics,
         protected BudgetService $budgetService,
         protected TransactionService $transactionService,
+        protected RecurringRuleService $recurringRules,
     ) {}
 
     /* ================================================================
@@ -245,94 +250,97 @@ class FinancialToolsService
     }
 
         /**
-     * الاشتراكات والالتزامات المتكررة المكتشفة
-     * (أسهل مكسب فوري — المستخدم ينسى دائماً اشتراكات قديمة)
+     * ★ الاشتراكات والالتزامات المتكررة — إعادة هيكلة وفق خطة v3 §13.2:
+     * confirmed (القواعد المثبتة — المصدر الرسمي) + detected (الاكتشاف
+     * الإحصائي بعد استبعاد المثبّت) + pending_occurrences (ما ينتظر
+     * موافقة/مراجعة). النسخة القديمة كانت تعرض المكتشف كأنه مؤكد.
      */
     public function getRecurringExpenses(User $user, bool $includeInactive = false): array
     {
-        // ابحث عن المعاملات المتكررة (نفس الوصف + نفس المبلغ تقريباً + ≥ 3 مرات)
-        $transactions = $user->transactions()
-            ->where('type', 'expense')
-            ->whereNull('deleted_at')
-            ->where('transaction_date', '>=', now()->subMonths(12))
-            ->get(['description', 'amount', 'transaction_date', 'category_id'])
-            ->groupBy(fn ($t) => $this->normalizeDescription($t->description));
+        /* — المثبّتة: المصدر الرسمي — */
+        $rules = RecurringRule::where('user_id', $user->id)
+            ->where('is_active', true)
+            ->with(['account:id,name', 'category:id,name,icon,color_hex'])
+            ->orderBy('next_due_at')
+            ->get();
 
-        $recurring = [];
-        foreach ($transactions as $normalized => $group) {
-            if ($group->count() < 3) {
-                continue;
-            }
+        $confirmed = $rules->map(fn (RecurringRule $r) => [
+            'name' => '<user_data>'.$r->name.'</user_data>',
+            'type' => $r->type,
+            'amount' => (float) $r->amount,
+            'frequency' => $r->frequency,
+            'monthly_cost' => match ($r->frequency) {
+                'weekly' => round($r->amount * 52 / 12, 2),
+                'yearly' => round($r->amount / 12, 2),
+                default => (float) $r->amount,
+            },
+            'next_due' => $r->next_due_at?->format('Y-m-d'),
+            'auto_generate' => (bool) $r->auto_generate,
+            'account' => $r->account?->name,
+            'category' => $r->category?->name,
+        ])->values()->all();
 
-            // تحقق من الانتظام (معاملات متباعدة ~30 يوم ±7 أيام)
-            $dates = $group->pluck('transaction_date')->sort()->values();
-            $intervals = [];
-            for ($i = 1; $i < $dates->count(); $i++) {
-                $intervals[] = $dates[$i]->diffInDays($dates[$i - 1]);
-            }
+        /* — المكتشفة إحصائيًا (بعد استبعاد المثبّت باسم مطبَّع) — */
+        $confirmedNames = $rules
+            ->map(fn (RecurringRule $r) => RecurringRuleService::normalizeName($r->name))
+            ->filter()
+            ->flip();
 
-            if (empty($intervals)) {
-                continue;
-            }
+        $detected = collect($this->recurringRules->detectRecurringCandidates($user, $includeInactive))
+            ->reject(fn ($c) => $confirmedNames->has(RecurringRuleService::normalizeName($c['description'])))
+            ->map(fn ($c) => [
+                'description' => '<user_data>'.$c['description'].'</user_data>',
+                'avg_amount' => $c['avg_amount'],
+                'frequency' => $c['frequency'],
+                'monthly_cost' => $c['monthly_cost'],
+                'yearly_cost' => $c['yearly_cost'],
+                'occurrences' => $c['occurrences'],
+                'last_seen' => $c['last_seen'],
+                'days_since_last' => $c['days_since_last'],
+                'is_active' => $c['is_active'],
+                'category_id' => $c['category_id'],
+            ])
+            ->values()
+            ->all();
 
-            $avgInterval = array_sum($intervals) / count($intervals);
-            $isRegular = $avgInterval >= 23 && $avgInterval <= 37; // شهري تقريباً
+        /* — ما ينتظر موافقة/مراجعة المستخدم — */
+        $pendingOccurrences = RecurringOccurrence::forUser($user->id)
+            ->needsAction()
+            ->with('rule:id,name,type')
+            ->orderBy('due_date')
+            ->limit(20)
+            ->get()
+            ->map(fn (RecurringOccurrence $occ) => [
+                'rule_name' => '<user_data>'.($occ->rule?->name ?? 'التزام').'</user_data>',
+                'due_date' => $occ->due_date->format('Y-m-d'),
+                'status' => $occ->status,
+                'amount' => (float) $occ->amount_snapshot,
+            ])->values()->all();
 
-            if (! $isRegular) {
-                continue;
-            }
-
-            $amounts = $group->pluck('amount');
-            $avgAmount = $amounts->avg();
-            $lastDate = $dates->last();
-            $daysSinceLast = $lastDate->diffInDays(now());
-            $isActive = $daysSinceLast <= 60;
-
-            if (! $isActive && ! $includeInactive) {
-                continue;
-            }
-
-            $recurring[] = [
-                'description' => '<user_data>' . ($group->first()->description ?? 'اشتراك') . '</user_data>',
-                'avg_amount' => round($avgAmount, 2),
-                'frequency' => 'monthly',
-                'monthly_cost' => round($avgAmount, 2),
-                'yearly_cost' => round($avgAmount * 12, 2),
-                'occurrences' => $group->count(),
-                'last_seen' => $lastDate->format('Y-m-d'),
-                'days_since_last' => (int) $daysSinceLast,
-                'is_active' => $isActive,
-                'category_id' => $group->first()->category_id,
-            ];
-        }
-
-        // ترتيب حسب التكلفة السنوية (الأكبر أولاً)
-        usort($recurring, fn ($a, $b) => $b['yearly_cost'] <=> $a['yearly_cost']);
-
-        $totalMonthly = array_sum(array_column($recurring, 'monthly_cost'));
-        $totalYearly = array_sum(array_column($recurring, 'yearly_cost'));
+        $detectedMonthly = array_sum(array_column($detected, 'monthly_cost'));
+        $confirmedMonthly = array_sum(array_column($confirmed, 'monthly_cost'));
 
         return [
-            'recurring' => $recurring,
-            'count' => count($recurring),
-            'total_monthly_cost' => round($totalMonthly, 2),
-            'total_yearly_cost' => round($totalYearly, 2),
+            'recurring' => [
+                'confirmed' => $confirmed,
+                'detected' => $detected,
+                'pending_occurrences' => $pendingOccurrences,
+            ],
+            'counts' => [
+                'confirmed' => count($confirmed),
+                'detected' => count($detected),
+                'pending_occurrences' => count($pendingOccurrences),
+            ],
+            'total_monthly_cost' => [
+                'confirmed' => round($confirmedMonthly, 2),
+                'detected' => round($detectedMonthly, 2),
+            ],
             'currency' => 'MAD',
-            'INSTRUCTION' => 'ركز على الاشتراكات غير النشطة (is_active=false) — أسهل إلغاء. '
-                . 'اعرض أعلى 5 تكلفة سنوية. اسأل المستخدم إن كان ما زال يستخدمها.',
+            'INSTRUCTION' => 'المؤكدة (confirmed) هي الرسمية وحدها. '
+                . 'اعرض المكتشفة (detected) واقترح تثبيتها عبر create_recurring_rule — ولا تعرضها كالتزام مؤكد أبدًا. '
+                . 'وpending_occurrences بانتظار قرار المستخدم (سجّل/تجاوز من صفحة الالتزامات). '
+                . 'لا تُعدّ أي مجموع بنفسك.',
         ];
-    }
-
-    /**
-     * تطبيع الوصف للمقارنة (إزالة الأرقام والمسافات الزائدة)
-     */
-    protected function normalizeDescription(?string $desc): string
-    {
-        if (! $desc) {
-            return '';
-        }
-
-        return trim(preg_replace('/\d+|\s+/', ' ', mb_strtolower($desc)));
     }
 
 public function getEmergencyFundStatus(User $user): array
@@ -644,4 +652,28 @@ public function getTodayDate(): array
         'INSTRUCTION'  => 'هذا تاريخ اليوم الرسمي للنظام محسوب برمجياً. استعمل iso_date حرفياً عند تعبئة transaction_date، ولا تخمّن التاريخ بنفسك.',
     ];
 }
+
+    /**
+     * ★ إنشاء التزام متكرر — يُستدعى فقط بعد موافقة المستخدم (خطة v3 §13.1).
+     * نفس مسار الخدمة الرسمي (RecurringRuleService::create) — لا مسار خاص
+     * للوكيل: الملكية/النشاط/العملة تُفحص، وnext_due_at = start_date حرفيًا.
+     */
+    public function executeCreateRecurringRule(User $user, array $data): array
+    {
+        try {
+            $rule = $this->recurringRules->create($user, $data);
+
+            return [
+                'success' => true,
+                'rule_uuid' => $rule->uuid,
+                'message' => "تم إنشاء التزام «{$rule->name}» بنجاح. أول استحقاق: {$rule->next_due_at->toDateString()}، "
+                    ."وطريقة التسجيل: ".($rule->auto_generate ? 'تلقائي يوم الاستحقاق' : 'بانتظار موافقتك عند كل استحقاق').'.',
+            ];
+        } catch (ValidationException $e) {
+            return ['success' => false, 'error' => implode(' ', collect($e->errors())->flatten()->all())];
+        } catch (\Exception $e) {
+            return ['success' => false, 'error' => $e->getMessage()];
+        }
+    }
+
 }

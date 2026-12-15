@@ -92,6 +92,11 @@ class User extends Authenticatable
         return $this->hasMany(Transfer::class);
     }
 
+    public function recurringRules()
+    {
+        return $this->hasMany(RecurringRule::class);
+    }
+
 
 
     public function conversations(): HasMany
