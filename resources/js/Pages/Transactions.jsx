@@ -5,6 +5,7 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { COLORS as C, FONT as F } from '@/shared/lib/theme';
 import { fmtMAD } from '@/shared/lib/format';
 import CategoryPicker from '@/shared/ui/CategoryPicker';
+import { PageHeader, Btn, PlusIcon, IconButton, IcoEdit, IcoDel, StatsBar, ModalShell, ModalSubmit, ConfirmDeleteModal } from '@/shared/ui';
 
 const PAGE_SIZE = 12;
 const PAYMENT_METHODS = [
@@ -15,9 +16,6 @@ const PAYMENT_METHODS = [
 ];
 
 /* ── icons ── */
-const IcoPlus = (p) => (<svg width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" {...p}><line x1="10" y1="3" x2="10" y2="17" strokeLinecap="round" /><line x1="3" y1="10" x2="17" y2="10" strokeLinecap="round" /></svg>);
-const IcoEdit = (p) => (<svg width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.3" {...p}><path d="M14 2l4 4-10 10H4v-4L14 2z" strokeLinejoin="round" /></svg>);
-const IcoDel = (p) => (<svg width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.4" {...p}><polyline points="4,6 16,6" strokeLinecap="round" /><path d="M8 6V4h4v2" strokeWidth="1.3" strokeLinecap="round" /><path d="M5 6l1 11h8l1-11" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" /></svg>);
 const IcoSearch = (p) => (<svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.4" {...p}><circle cx="9" cy="9" r="6" /><line x1="17" y1="17" x2="13.5" y2="13.5" strokeLinecap="round" /></svg>);
 const IcoReset = (p) => (<svg width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" {...p}><path d="M4 10a6 6 0 1 1 2 4.5" strokeLinecap="round" /><path d="M4 14v-4h4" strokeLinecap="round" strokeLinejoin="round" /></svg>);
 const IcoChevron = (p) => (<svg width="12" height="12" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" {...p}><path d="M5 8l5 5 5-5" strokeLinecap="round" strokeLinejoin="round" /></svg>);
@@ -38,14 +36,15 @@ function toInputDatetime(iso) {
     return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
-const inputCls = `${F.ar} w-full border px-3 py-2 text-[0.8rem] outline-none transition-colors focus:border-[rgba(0,230,118,0.45)]`;
-const inputStyle = { background: C.card2, borderColor: C.b, color: C.t1 };
+const inputCls = `${F.ar} w-full border px-3 py-2 text-[0.8rem] outline-none transition-colors focus:border-[var(--focus-b)]`;
+const inputStyle = { background: C.card2, borderColor: C.b, color: C.t1, '--focus-b': `${C.green}73` };
 /* ★ سطر الخطأ الموحّد */
 const Err = ({ msg }) => msg ? <div className={`${F.mono} text-[0.68rem] mt-1`} style={{ color: C.red }}>{msg}</div> : null;
 
 export default function Transactions({ transactions = [], categories = [], accounts = [] }) {
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editing, setEditing] = useState(null);
+    const [deleting, setDeleting] = useState(null);
     const [showMore, setShowMore] = useState(false);
     const [page, setPage] = useState(1);
     const [filters, setFilters] = useState({ q: '', type: 'all', category: 'all', account: 'all', from: '', to: '' });
@@ -161,50 +160,34 @@ export default function Transactions({ transactions = [], categories = [], accou
         else post(route('transactions.store'), { ...opts, data: payload });
     };
 
-    const handleDelete = (id) => {
-        if (confirm('هل تريد حذف هذه المعاملة؟')) destroy(route('transactions.destroy', id));
+    const confirmDelete = () => {
+        if (!deleting) return;
+        destroy(route('transactions.destroy', deleting.id), {
+            preserveScroll: true,
+            onSuccess: () => setDeleting(null),
+        });
     };
 
     return (
         <AuthenticatedLayout>
             <Head title="إدارة المعاملات" />
-            <div dir="rtl" className="flex flex-col gap-5">
-                {/* HEADER */}
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                        <div className={`${F.head} text-[1.3rem] font-bold tracking-[3px] uppercase`} style={{ color: C.t1 }}>
-                            إدارة <em className="not-italic" style={{ color: C.green }}>المعاملات</em>
-                        </div>
-                        <div className={`${F.mono} text-[0.72rem] tracking-[2px] mt-1`} style={{ color: C.t4 }}>
-                            // TRANSACTIONS LEDGER // INCOME + EXPENSE
-                        </div>
-                    </div>
-                    <button type="button" onClick={openCreateModal}
-                        className={`${F.head} flex items-center gap-1.5 border px-[16px] py-[7px] text-[0.82rem] font-bold tracking-[1.5px] uppercase transition-colors hover:bg-[#00e676] hover:text-[#040507]`}
-                        style={{ borderColor: C.green, color: C.green }}>
-                        <IcoPlus /> عملية جديدة
-                    </button>
-                </div>
+            <div dir="rtl" className="flex flex-col gap-6">
+                {/* ★ HEADER — نمط موحّد */}
+                <PageHeader
+                    title="إدارة المعاملات"
+                    subtitle="كل دخل ومصروف في مكان واحد — ابحث، صفِّ، وعدّل بحرية"
+                    actions={
+                        <Btn onClick={openCreateModal} icon={<PlusIcon />}>عملية جديدة</Btn>
+                    }
+                />
 
-                {/* SUMMARY BAR */}
-                <div className="border px-5 py-4 flex flex-wrap items-center gap-6" style={{ background: C.card, borderColor: C.b }}>
-                    <div>
-                        <div className={`${F.mono} text-[0.58rem] tracking-[2px] mb-1`} style={{ color: C.t4 }}>الدخل (المعروض)</div>
-                        <div className={`${F.mono} text-[1.15rem]`} style={{ color: C.green }}>{fmtMAD(totals.income)} MAD</div>
-                    </div>
-                    <div>
-                        <div className={`${F.mono} text-[0.58rem] tracking-[2px] mb-1`} style={{ color: C.t4 }}>المصروف (المعروض)</div>
-                        <div className={`${F.mono} text-[1.15rem]`} style={{ color: C.red }}>{fmtMAD(totals.expense)} MAD</div>
-                    </div>
-                    <div>
-                        <div className={`${F.mono} text-[0.58rem] tracking-[2px] mb-1`} style={{ color: C.t4 }}>الصافي</div>
-                        <div className={`${F.mono} text-[1.15rem]`} style={{ color: totals.net >= 0 ? C.amber : C.red }}>{fmtMAD(totals.net)} MAD</div>
-                    </div>
-                    <div>
-                        <div className={`${F.mono} text-[0.58rem] tracking-[2px] mb-1`} style={{ color: C.t4 }}>عدد العمليات</div>
-                        <div className={`${F.mono} text-[1.15rem]`} style={{ color: C.cyan }}>{totals.count}</div>
-                    </div>
-                </div>
+                {/* SUMMARY — شبكة النقاط الموحّدة */}
+                <StatsBar cols={4} items={[
+                    { label: 'الدخل (المعروض)', v: totals.income, dot: C.green, kind: 'mad' },
+                    { label: 'المصروف (المعروض)', v: totals.expense, dot: C.red, kind: 'mad' },
+                    { label: 'الصافي', v: totals.net, dot: C.gold, kind: 'mad', color: totals.net >= 0 ? C.gold : C.red },
+                    { label: 'عدد العمليات', v: totals.count, dot: C.cyan, kind: 'count' },
+                ]} />
 
                 {/* FILTER TOOLBAR */}
                 <div className="border p-4 flex flex-wrap items-end gap-3" style={{ background: C.card, borderColor: C.b }}>
@@ -246,11 +229,9 @@ export default function Transactions({ transactions = [], categories = [], accou
                         <label className={`${F.mono} text-[0.6rem] tracking-[1.5px] block mb-1.5`} style={{ color: C.t3 }}>إلى تاريخ</label>
                         <input type="date" value={filters.to} onChange={(e) => setFilter('to', e.target.value)} className={inputCls} style={inputStyle} />
                     </div>
-                    <button type="button" onClick={resetFilters}
-                        className={`${F.head} flex items-center gap-1.5 border px-3 py-2 text-[0.75rem] font-semibold transition-colors hover:border-[rgba(255,61,90,0.3)] hover:text-[#ff3d5a]`}
-                        style={{ borderColor: C.b, color: C.t3 }}>
+                    <Btn variant="neutral" size="sm" onClick={resetFilters} className="font-semibold">
                         <IcoReset /> إعادة تعيين
-                    </button>
+                    </Btn>
                 </div>
 
                 {/* TABLE */}
@@ -272,7 +253,8 @@ export default function Transactions({ transactions = [], categories = [], accou
                             </thead>
                             <tbody>
                                 {pageRows.map((t, i) => (
-                                    <tr key={t.id} className="border-t transition-colors hover:bg-[rgba(0,230,118,0.05)]" style={{ borderColor: 'rgba(0,230,118,0.05)' }}>
+                                    <tr key={t.id} className="border-t transition-colors hover:bg-[var(--row-hover)]"
+                                        style={{ borderColor: C.b, '--row-hover': C.greenTrace }}>
                                         <td className={`${F.mono} px-4 py-2.5 text-[0.72rem]`} style={{ color: C.t4 }}>{(page - 1) * PAGE_SIZE + i + 1}</td>
                                         <td className={`${F.ar} px-4 py-2.5 text-[0.78rem]`} style={{ color: C.t2 }}>{t.description || '—'}</td>
                                         <td className={`${F.mono} px-4 py-2.5 text-[0.72rem] font-semibold`} style={{ color: t.type === 'income' ? C.green : C.red }}>
@@ -294,16 +276,12 @@ export default function Transactions({ transactions = [], categories = [], accou
                                         </td>
                                         <td className="px-4 py-2.5">
                                             <div className="flex gap-1.5">
-                                                <button type="button" title="تعديل" onClick={() => openEditModal(t)}
-                                                    className="w-[26px] h-[26px] flex items-center justify-center border transition-colors hover:border-[#ffc107] hover:text-[#ffc107] hover:bg-[rgba(255,193,7,0.1)]"
-                                                    style={{ borderColor: C.b, color: C.t3 }}>
+                                                <IconButton hover="gold" title="تعديل" onClick={() => openEditModal(t)}>
                                                     <IcoEdit />
-                                                </button>
-                                                <button type="button" title="حذف" onClick={() => handleDelete(t.id)}
-                                                    className="w-[26px] h-[26px] flex items-center justify-center border transition-colors hover:border-[rgba(255,61,90,0.3)] hover:text-[#ff3d5a] hover:bg-[rgba(255,61,90,0.1)]"
-                                                    style={{ borderColor: C.b, color: C.t3 }}>
+                                                </IconButton>
+                                                <IconButton hover="red" title="حذف" onClick={() => setDeleting(t)}>
                                                     <IcoDel />
-                                                </button>
+                                                </IconButton>
                                             </div>
                                         </td>
                                     </tr>
@@ -335,21 +313,10 @@ export default function Transactions({ transactions = [], categories = [], accou
                     )}
                 </div>
 
-                {/* ══ MODAL ══ */}
+                {/* ══ MODAL — هيكل موحّد ══ */}
                 {isModalOpen && (
-                    <div className="fixed inset-0 bg-black/85 backdrop-blur-[6px] z-[1000] flex items-center justify-center p-5"
-                        onClick={(e) => e.target === e.currentTarget && setIsModalOpen(false)}>
-                        <div className="w-full max-w-[480px] border shadow-[0_0_80px_rgba(0,230,118,0.1)] max-h-[92vh] overflow-y-auto"
-                            style={{ background: C.card, borderColor: C.bHot }}>
-                            <div className="flex items-center justify-between px-5 py-[15px] border-b sticky top-0 z-10" style={{ borderColor: C.b, background: C.card2 }}>
-                                <div className={`${F.head} text-[0.92rem] font-bold tracking-[3px] uppercase`} style={{ color: C.green }}>
-                                    {editing ? 'تعديل عملية' : 'عملية جديدة'}
-                                </div>
-                                <button type="button" onClick={() => setIsModalOpen(false)}
-                                    className={`${F.mono} w-[30px] h-[30px] flex items-center justify-center border transition-colors hover:border-[rgba(255,61,90,0.3)] hover:text-[#ff3d5a] hover:bg-[rgba(255,61,90,0.1)]`}
-                                    style={{ borderColor: C.b, color: C.t2 }}>✕</button>
-                            </div>
-
+                    <ModalShell open onClose={() => setIsModalOpen(false)}
+                        title={editing ? 'تعديل عملية' : 'عملية جديدة'} maxWidth="480px">
                             <form onSubmit={handleSubmit} className="p-5 flex flex-col gap-4">
                                 {/* TYPE TOGGLE */}
                                 <div className="grid grid-cols-2 gap-2">
@@ -494,17 +461,21 @@ export default function Transactions({ transactions = [], categories = [], accou
                                     </div>
                                 </div>
 
-                                <button type="submit" disabled={processing}
-                                    className={`${F.head} border p-3 text-[0.92rem] font-bold tracking-[3px] uppercase transition-colors w-full disabled:opacity-40 disabled:cursor-not-allowed`}
-                                    style={{ borderColor: C.green, color: C.green }}
-                                    onMouseEnter={(e) => { if (!processing) { e.currentTarget.style.background = C.green; e.currentTarget.style.color = C.void; } }}
-                                    onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = C.green; }}>
-                                    {processing ? '// جاري الحفظ...' : '// حفظ العملية //'}
-                                </button>
+                                <ModalSubmit processing={processing} busyLabel="// جاري الحفظ...">
+                                    // حفظ العملية //
+                                </ModalSubmit>
                             </form>
-                        </div>
-                    </div>
+                    </ModalShell>
                 )}
+
+                {/* ══ تأكيد الحذف — مودال موحّد بدل confirm() ══ */}
+                <ConfirmDeleteModal
+                    open={!!deleting}
+                    onClose={() => setDeleting(null)}
+                    onConfirm={confirmDelete}
+                    subject={deleting ? (deleting.description || 'معاملة بلا وصف') : ''}
+                    message="هل تريد حذف هذه المعاملة؟"
+                />
             </div>
         </AuthenticatedLayout>
     );

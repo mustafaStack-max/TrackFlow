@@ -10,6 +10,14 @@ export { default as Switch } from './Switch';
 export { default as StatusBanner } from './StatusBanner';
 export { default as PrivilegedAmount } from './PrivilegedAmount';
 
+/* ★ نظام التصميم الموحّد (خطة التوحيد) */
+export { default as PageHeader } from './PageHeader';
+export { default as Btn, IcoPlus as PlusIcon } from './Btn';
+export { default as IconButton, IcoEdit, IcoDel, IcoClose } from './IconButton';
+export { default as StatsBar } from './StatsBar';
+export { default as ModalShell, ModalSubmit } from './ModalShell';
+export { default as ConfirmDeleteModal } from './ConfirmDeleteModal';
+
 export { INSIGHT_TYPES, insightConfig } from './insightConfig';
 
 export {

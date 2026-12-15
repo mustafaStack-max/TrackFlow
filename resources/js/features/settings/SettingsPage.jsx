@@ -2,7 +2,7 @@
 import { useState, useRef } from 'react';
 import { Head, router } from '@inertiajs/react';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
-import { Panel } from '@/shared/ui';
+import { Panel, PageHeader } from '@/shared/ui';
 import {
   COLORS as C,
   FONT as F,
@@ -253,18 +253,12 @@ export default function SettingsPage() {
   return (
     <AuthenticatedLayout>
       <Head title="الإعدادات" />
-      <div className="flex flex-col gap-5">
-        {/* HEADER */}
-        <div className="border overflow-hidden" style={{ background: C.card, borderColor: C.b }}>
-          <div className="px-4 py-3 border-b" style={{ borderColor: C.b }}>
-            <div className={`${F.head} text-[1.3rem] font-bold tracking-[3px] uppercase`} style={{ color: C.t1 }}>
-              لوحة <em className="not-italic" style={{ color: C.green }}>الإعدادات</em>
-            </div>
-            <div className={`${F.mono} text-[0.72rem] tracking-[2px] mt-1`} style={{ color: C.t4 }}>
-              // SETTINGS // خصص ألوان موقعك وتجربتك
-            </div>
-          </div>
-        </div>
+      <div className="flex flex-col gap-6">
+        {/* ★ HEADER — نمط موحّد */}
+        <PageHeader
+          title="الإعدادات"
+          subtitle="خصص ألوان موقعك وتجربتك — ينعكس فورًا على كل الصفحات"
+        />
 
         {/* COLORS */}
         <Panel title="تخصيص الألوان" badge="COLORS">

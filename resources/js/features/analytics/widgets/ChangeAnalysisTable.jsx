@@ -104,8 +104,8 @@ export default function ChangeAnalysisTable({ data = null }) {
           return (
             <div
               key={cat.id || cat.name}
-              className="grid grid-cols-1 md:grid-cols-12 gap-3 p-3 border rounded transition-colors hover:bg-[rgba(0,230,118,0.03)]"
-              style={{ borderColor: C.b, background: C.card }}
+              className="grid grid-cols-1 md:grid-cols-12 gap-3 p-3 border rounded transition-colors hover:bg-[var(--row-hover)]"
+              style={{ borderColor: C.b, background: C.card, '--row-hover': C.greenTrace }}
             >
               <div className="md:col-span-4 flex flex-col gap-1.5">
                 <div className="flex items-center gap-2">

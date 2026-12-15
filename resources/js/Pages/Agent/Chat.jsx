@@ -63,8 +63,8 @@ export default function Chat({ conversations = [], activeConversation = null, me
                 <IcoBot width={20} height={20} />
               </div>
               <div>
-                <div className={`${F.head} text-[1.05rem] font-bold tracking-[3px] uppercase`} style={{ color: C.t1 }}>
-                  المساعد <em className="not-italic" style={{ color: C.green }}>المالي الذكي</em>
+                <div className={`${F.ar} text-[1.05rem] font-bold`} style={{ color: C.t1 }}>
+                  المساعد المالي الذكي
                 </div>
                 <div className={`${F.mono} mt-0.5 flex items-center gap-2 text-[0.58rem] tracking-[2px]`} style={{ color: C.t4 }}>
                   // AI AGENT //
