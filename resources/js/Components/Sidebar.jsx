@@ -23,6 +23,7 @@ const NAV_GROUPS = [
             { key: 'budgets', label: 'الميزانيات', routeName: 'budgets.index', icon: 'card' },
             { key: 'categories', label: 'التصنيفات', routeName: 'categories.index', icon: 'tag' },
             { key: 'goals', label: 'الأهداف المالية', routeName: 'goals.index', icon: 'target' },
+            { key: 'recurring', label: 'الالتزامات المتكررة', routeName: 'recurring.index', icon: 'repeat' },
             { key: 'audit', label: 'سجل العمليات', routeName: 'audit.index', icon: 'clock', soon: true },
         ],
     },
@@ -82,6 +83,12 @@ const ICONS = {
             <circle cx="10" cy="10" r="7.5" />
             <circle cx="10" cy="10" r="4" />
             <circle cx="10" cy="10" r="1" fill="currentColor" stroke="none" />
+        </svg>
+    ),
+    repeat: (p) => (
+        <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" {...p}>
+            <path d="M4 8a6.5 6.5 0 0 1 11.5-2M16 12a6.5 6.5 0 0 1-11.5 2" strokeLinecap="round" />
+            <path d="M15.5 2.5v3.7h-3.7M4.5 17.5v-3.7h3.7" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
     ),
     tag: (p) => (
