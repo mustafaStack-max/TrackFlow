@@ -10,6 +10,8 @@ use App\Http\Controllers\DataBackupController;
 use App\Http\Controllers\GoalController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\RecurringOccurrenceController;
+use App\Http\Controllers\RecurringRuleController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\TransactionController;
 use App\Http\Controllers\TransferController;
@@ -101,6 +103,31 @@ Route::middleware('auth')->group(function () {
     // إيداع سريع في هدف — يُكمل الهدف تلقائيًا عند بلوغ المستهدف
     Route::post('goals/{goal:uuid}/contribute', [GoalController::class, 'contribute'])
         ->name('goals.contribute');
+
+    /*
+    |----------------------------------------------------------------------
+    | Recurring Commitments — الالتزامات المتكررة/الثابتة
+    |----------------------------------------------------------------------
+    */
+
+    // JSON قبل تعريف الـ resource (لتفادي تعارض URIs)
+    Route::post('recurring/preview', [RecurringRuleController::class, 'preview'])
+        ->name('recurring.preview');
+    Route::get('recurring/suggestions', [RecurringRuleController::class, 'suggestions'])
+        ->name('recurring.suggestions');
+
+    Route::resource('recurring', RecurringRuleController::class)
+        ->only(['index', 'store', 'update', 'destroy'])
+        ->scoped(['recurring' => 'uuid']);
+
+    Route::post('recurring/{recurring:uuid}/toggle', [RecurringRuleController::class, 'toggle'])
+        ->name('recurring.toggle');
+
+    // دورة الموافقة على الاستحقاقات — سجّل / تجاوز
+    Route::post('recurring-occurrences/{occurrence}/approve', [RecurringOccurrenceController::class, 'approve'])
+        ->name('recurring-occurrences.approve');
+    Route::post('recurring-occurrences/{occurrence}/skip', [RecurringOccurrenceController::class, 'skip'])
+        ->name('recurring-occurrences.skip');
 
     /*
     |----------------------------------------------------------------------
