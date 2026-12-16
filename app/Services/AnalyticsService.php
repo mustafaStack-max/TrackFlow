@@ -44,6 +44,9 @@ class AnalyticsService
         $flow = $this->metrics->dailyFlow($user, $meta['since'], $meta['until']);
         $concentration = $this->concentration($user, $meta);
 
+        // سلسلة إنفاق كل تصنيف عبر الأيام — لمبيان «حسب الفئة»
+        $categoryFlow = $this->metrics->categoryDailyFlow($user, $meta['since'], $meta['until']);
+
         // ✅ استخدام WealthMetricsService بدل أي كود داخلي
         $wealth = $this->wealth->wealthFlow($user, $meta['since'], $meta['until']);
 
@@ -81,6 +84,7 @@ class AnalyticsService
             'overview' => $overview,
             'changeAnalysis' => $changeAnalysis,
             'flow' => $flow,
+            'categoryFlow' => $categoryFlow,
             'concentration' => $concentration,
             'wealth' => $wealth,
             'insights' => $this->insights(

@@ -106,6 +106,80 @@ class FinancialMetricsService
     }
 
 
+    /**
+     * سلسلة يومية لكل تصنيف: كم أُنفق على كل فئة في كل يوم من الفترة.
+     * مثل dailyFlow لكن مفككة حسب التصنيف — تُجمعها الواجهة
+     * أسبوعيًا / نصف شهري / شهريًا / سنويًا حسب دقة العرض المختارة.
+     */
+    public function categoryDailyFlow(User $user, Carbon $since, Carbon $until): array
+    {
+        $dayExpr = $this->dayExpression();
+
+        $rows = $user->transactions()
+            ->leftJoin('categories', 'transactions.category_id', '=', 'categories.id')
+            ->whereBetween('transactions.transaction_date', [$since, $until])
+            ->where('transactions.type', 'expense')
+            ->selectRaw("
+                {$dayExpr} as day,
+                transactions.category_id,
+                categories.name as category_name,
+                categories.color_hex as category_color,
+                COALESCE(SUM(transactions.amount), 0) as total
+            ")
+            ->groupBy(DB::raw($dayExpr), 'transactions.category_id', 'categories.name', 'categories.color_hex')
+            ->get();
+
+        // التصنيفات الموجودة في الفترة (مجمّعة عبر الأيام) مرتبة تنازليًا حسب الإنفاق
+        $categories = $rows
+            ->groupBy('category_id')
+            ->map(function ($days, $categoryId) {
+                $first = $days->first();
+
+                return [
+                    'id' => $categoryId,
+                    'name' => $first->category_name ?? 'غير مصنف',
+                    'color_hex' => $first->category_color ?? '#5a8068',
+                    'total' => round((float) $days->sum('total'), 2),
+                ];
+            })
+            ->sortByDesc('total')
+            ->values()
+            ->all();
+
+        // سلسلة يومية: date + مجموع كل فئة في ذلك اليوم (المفاتيح أرقام الفئات)
+        $byDay = $rows->groupBy('day');
+
+        $points = [];
+        $cursor = $since->copy()->startOfDay();
+        $end = $until->copy()->endOfDay();
+
+        while ($cursor->lte($end)) {
+            $key = $cursor->format('Y-m-d');
+            $r = $byDay->get($key, collect());
+
+            $point = [
+                'date' => $key,
+                'expense' => 0,
+            ];
+
+            foreach ($r as $row) {
+                $point["cat_{$row->category_id}"] = round((float) $row->total, 2);
+                $point['expense'] += (float) $row->total;
+            }
+
+            $point['expense'] = round($point['expense'], 2);
+            $points[] = $point;
+
+            $cursor->addDay();
+        }
+
+        return [
+            'categories' => $categories,
+            'points' => $points,
+        ];
+    }
+
+
     public function categoryBreakdown(User $user, Carbon $since, Carbon $until): array
     {
         return $user->transactions()
