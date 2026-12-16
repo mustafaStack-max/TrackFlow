@@ -16,7 +16,9 @@ class BudgetFactory extends Factory
             'name' => null,
             'amount' => $this->faker->randomFloat(2, 500, 8000),
             'period' => 'monthly',
-            'rollover_enabled' => $this->faker->boolean(30),
+            // ثابت false — قيمة عشوائية جعلت الاختبارات تتذبذب
+            // (rollover يرفع السق effective فتتغير حالة العتبات)
+            'rollover_enabled' => false,
             'warn_pct' => 80,
             'critical_pct' => 100,
             'starts_at' => null,
