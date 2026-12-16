@@ -13,6 +13,9 @@ export {
   bucketSeries,
   bucketCategorySeries,
   bucketStocks,
+  soloSelection,
+  groupMinorCategories,
+  OTHER_KEY,
 } from './bucket';
 
 export { projectSeries, extendDates } from './projection';

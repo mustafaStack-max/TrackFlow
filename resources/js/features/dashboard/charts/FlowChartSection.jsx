@@ -9,22 +9,38 @@ import FlowStatsRow from './FlowStatsRow';
 import FlowChartBody from './FlowChartBody';
 import useFlowChartData from './useFlowChartData';
 import CategoryFlowChart from './CategoryFlowChart';
-import { bucketCategorySeries, autoGranularity } from '@/shared/lib/analytics';
+import {
+  bucketCategorySeries,
+  groupMinorCategories,
+  autoGranularity,
+} from '@/shared/lib/analytics';
 
 const VIEW_OPTIONS = [
   { value: 'flow', label: 'التدفق المالي' },
   { value: 'categories', label: 'حسب الفئة' },
 ];
 
+const TOP_N = 5;
+
 function exportCategoryFlow(categoryFlow, granularity) {
   const categories = categoryFlow?.categories || [];
-  const bucketed = bucketCategorySeries(categoryFlow?.points || [], granularity);
+  const points = categoryFlow?.points || [];
 
-  const header = ['الفترة', ...categories.map((c) => c.name), 'الإجمالي'];
+  /* ★ نفس منطق المبيان: أعلى N + «أخرى» — التصدير يطابق ما يراه المستخدم */
+  const { top, other, grouped } = groupMinorCategories(
+    categories,
+    points,
+    TOP_N
+  );
+  const bucketed = bucketCategorySeries(grouped, granularity);
+
+  const exportSeries = other ? [...top, other] : top;
+
+  const header = ['الفترة', ...exportSeries.map((c) => c.name), 'الإجمالي'];
 
   const rows = bucketed.map((b) => [
     b.label,
-    ...categories.map((c) => b[`cat_${c.id}`] || 0),
+    ...exportSeries.map((c) => b[`cat_${c.id}`] || 0),
     b.expense || 0,
   ]);
 

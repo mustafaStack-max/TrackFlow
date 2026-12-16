@@ -10,9 +10,15 @@ import {
 } from 'recharts';
 import { COLORS as C, FONT as F } from '@/shared/lib/theme';
 import { fmtAxis, fmtMAD } from '@/shared/lib/format';
-import { bucketCategorySeries } from '@/shared/lib/analytics';
+import {
+  bucketCategorySeries,
+  groupMinorCategories,
+  soloSelection,
+} from '@/shared/lib/analytics';
 import { EmptyState } from '@/shared/ui';
-import { ChartStatCard, ChartLegend, TooltipBox } from '@/shared/charts';
+import { ChartStatCard, TooltipBox } from '@/shared/charts';
+
+const TOP_N = 5;
 
 function CategoryTooltip({ active, payload, label, series }) {
   if (!active || !payload?.length) return null;
@@ -42,18 +48,38 @@ export default function CategoryFlowChart({ categoryFlow, granularity = 'day' })
   const categories = categoryFlow?.categories || [];
   const points = categoryFlow?.points || [];
 
-  // الفئات الظاهرة كلها افتراضيًا — تُخفى بالنقر على وسيلة الإيضاح
-  const [hidden, setHidden] = useState([]);
+  // ★ العزل: فئة واحدة معروضة — null يعني الكل
+  const [solo, setSolo] = useState(null);
 
   const data = useMemo(
     () => bucketCategorySeries(points, granularity),
     [points, granularity]
   );
 
-  const visible = useMemo(
-    () => categories.filter((c) => !hidden.includes(c.id)),
-    [categories, hidden]
+  /* ★ تجميع الفئات الهامشية في «أخرى» — أعلى N فقط تُرسم */
+  const { top, other } = useMemo(
+    () => groupMinorCategories(categories, points, TOP_N),
+    [categories, points]
   );
+
+  const series = useMemo(() => {
+    const all = other ? [...top, other] : top;
+
+    return all.map((c) => ({
+      id: c.id,
+      name: c.name,
+      color: c.color_hex || C.t4,
+    }));
+  }, [top, other]);
+
+  const visible = useMemo(
+    () => (solo === null ? series : series.filter((s) => s.id === solo)),
+    [series, solo]
+  );
+
+  const handleLegendClick = (key) => {
+    setSolo((prev) => soloSelection(prev, key, series.map((s) => s.id)));
+  };
 
   const totals = useMemo(() => {
     if (!data.length) return null;
@@ -62,39 +88,27 @@ export default function CategoryFlowChart({ categoryFlow, granularity = 'day' })
     let grandTotal = 0;
 
     data.forEach((d) => {
-      categories.forEach((c) => {
-        const v = Number(d[`cat_${c.id}`] || 0);
+      series.forEach((s) => {
+        const v = Number(d[`cat_${s.id}`] || 0);
         if (v > 0) {
-          perCategory[c.id] = (perCategory[c.id] || 0) + v;
+          perCategory[s.id] = (perCategory[s.id] || 0) + v;
           grandTotal += v;
         }
       });
     });
 
     return { perCategory, grandTotal };
-  }, [data, categories]);
+  }, [data, series]);
 
   if (!points.length || !totals) {
     return <EmptyState>// لا توجد بيانات إنفاق حسب الفئة //</EmptyState>;
   }
 
-  const topCat = categories[0] || null;
+  const topCat = series[0] || null;
   const topTotal = topCat ? totals.perCategory[topCat.id] || 0 : 0;
   const topShare = totals.grandTotal > 0
     ? Math.round((topTotal / totals.grandTotal) * 100)
     : 0;
-
-  const series = visible.map((c) => ({
-    id: c.id,
-    name: c.name,
-    color: c.color_hex || C.gold,
-  }));
-
-  const toggle = (key) => {
-    setHidden((prev) =>
-      prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]
-    );
-  };
 
   return (
     <div className="flex flex-col gap-5">
@@ -164,13 +178,15 @@ export default function CategoryFlowChart({ categoryFlow, granularity = 'day' })
               cursor={{ fill: C.greenTrace }}
             />
 
-            {series.map((s) => (
+            {visible.map((s) => (
               <Bar
                 key={s.id}
                 dataKey={`cat_${s.id}`}
                 name={s.name}
                 stackId="cats"
                 fill={s.color}
+                stroke={C.card}
+                strokeWidth={1}
                 radius={[4, 4, 0, 0]}
                 maxBarSize={32}
               />
@@ -179,15 +195,71 @@ export default function CategoryFlowChart({ categoryFlow, granularity = 'day' })
         </ResponsiveContainer>
       </div>
 
-      <ChartLegend
-        items={categories.map((c) => ({
-          key: c.id,
-          label: c.name,
-          color: c.color_hex || C.gold,
-        }))}
-        hidden={hidden}
-        onToggle={toggle}
-      />
+      {/* ★ وسيلة إيضاح بتجربة أسرع: نقرة واحدة تعزل الفئة، و«الكل» تعيد الجميع */}
+      <div className="flex flex-wrap items-center justify-center gap-2">
+        <button
+          type="button"
+          onClick={() => setSolo(null)}
+          className={`${F.head} flex items-center gap-1.5 text-[0.72rem] font-semibold px-2.5 py-1 border transition-colors`}
+          style={{
+            borderColor: solo === null ? C.gold : C.b,
+            color: solo === null ? C.gold : C.t3,
+            background: solo === null ? `${C.gold}11` : 'transparent',
+          }}
+        >
+          <span
+            className="w-2 h-2 rounded-full"
+            style={{
+              background: solo === null
+                ? C.gold
+                : `linear-gradient(135deg, ${C.green} 33%, ${C.red} 33%, ${C.red} 66%, ${C.cyan} 66%)`,
+            }}
+          />
+          الكل
+        </button>
+
+        {series.map((s) => {
+          const isSolo = solo === s.id;
+
+          return (
+            <button
+              key={s.id}
+              type="button"
+              onClick={() => handleLegendClick(s.id)}
+              className={`${F.head} flex items-center gap-1.5 text-[0.72rem] font-semibold px-2.5 py-1 border transition-colors`}
+              style={{
+                borderColor: isSolo ? s.color : C.b,
+                color: isSolo ? s.color : C.t3,
+                background: isSolo ? `${s.color}11` : 'transparent',
+              }}
+              title={isSolo ? 'معروضة وحدها — انقر للكل' : 'اعرضها وحدها'}
+            >
+              <span
+                className="w-2 h-2 rounded-full"
+                style={{ background: s.color }}
+              />
+              {s.name}
+            </button>
+          );
+        })}
+      </div>
+
+      {solo !== null && (
+        <div
+          className="text-center text-[0.68rem] font-medium"
+          style={{ color: C.t4 }}
+        >
+          معروضة: فئة واحدة فقط —{' '}
+          <button
+            type="button"
+            onClick={() => setSolo(null)}
+            className="underline font-semibold"
+            style={{ color: C.gold }}
+          >
+            إظهار الكل
+          </button>
+        </div>
+      )}
     </div>
   );
 }

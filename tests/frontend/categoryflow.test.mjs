@@ -12,9 +12,8 @@ import { register } from 'node:module';
 // تعليم Node حل @/ → ./resources/js/
 register('./alias-loader.mjs', import.meta.url);
 
-const { bucketCategorySeries } = await import(
-  '../../resources/js/shared/lib/analytics/bucket.js'
-);
+const { bucketCategorySeries, soloSelection, groupMinorCategories, OTHER_KEY } =
+  await import('../../resources/js/shared/lib/analytics/bucket.js');
 
 /* ── تجميع شهري ── */
 
@@ -103,4 +102,71 @@ test('دقة يومية تمرر النقاط كما هي مع تسمية فقط
 
 test('سلسلة فارغة ترجع مصفوفة فارغة', () => {
   assert.deepEqual(bucketCategorySeries([], 'month'), []);
+});
+
+/* ── ★ العزل: نقرة واحدة تعرض فئة وحدها ── */
+
+test('العزل: نقرة على فئة بلا عزل سابق → تعزلها فورًا', () => {
+  assert.equal(soloSelection(null, 3, [1, 2, 3]), 3);
+});
+
+test('العزل: نقرة على فئة أخرى أثناء عزل → يبدّل العزل إليها', () => {
+  assert.equal(soloSelection(1, 2, [1, 2, 3]), 2);
+});
+
+test('العزل: نقرة على الفئة المعزولة نفسها → يلغي العزل (الكل)', () => {
+  assert.equal(soloSelection(2, 2, [1, 2, 3]), null);
+});
+
+test('العزل: مدخلات غير صالحة تبقى آمنة', () => {
+  assert.equal(soloSelection(null, null, [1, 2]), null);
+  assert.equal(soloSelection(1, undefined, [1, 2]), null);
+});
+
+/* ── ★ تجميع الفئات الهامشية في «أخرى» ── */
+
+const cats6 = [1, 2, 3, 4, 5, 6].map((id) => ({ id, name: `ف${id}`, total: 100 - id }));
+const pts6 = [
+  { date: '2026-03-01', expense: 21, cat_1: 10, cat_2: 5, cat_3: 3, cat_4: 2, cat_5: 1, cat_6: 0 },
+];
+
+test('أعلى N: عدد فئات ≤ N يبقى كما هو بلا «أخرى»', () => {
+  const cats3 = [1, 2, 3].map((id) => ({ id, name: `ف${id}`, total: 30 - id }));
+  const { top, other, grouped } = groupMinorCategories(cats3, pts6, 5);
+
+  assert.equal(other, null);
+  assert.equal(top.length, 3);
+  assert.equal(grouped.length, 3);
+});
+
+test('أعلى N: 6 فئات → أعلى 5 + «أخرى» تجمع السادسة', () => {
+  const { top, other, grouped } = groupMinorCategories(cats6, pts6, 5);
+
+  assert.equal(top.length, 5);
+  assert.equal(other.name, 'أخرى (1)');
+  assert.equal(other.total, 100 - 6); // مجموع الفئة السادسة
+
+  const p = grouped[0];
+  assert.equal(p.cat_1, 10); // أعلى الفئات كما هي
+  assert.equal(p.cat_6, undefined); // الصغيرة حُذفت مفاتيحها الفردية
+  assert.equal(p.cat_other, 0); // مجموعها (صفر هنا)
+});
+
+test('«أخرى» تُجمع في bucketCategorySeries كأي فئة (تكامل الدالتين)', () => {
+  const pts2 = [
+    { date: '2026-01-05', expense: 13, cat_1: 5, cat_4: 2, cat_5: 1, cat_6: 4 },
+    { date: '2026-01-20', expense: 8, cat_1: 5, cat_4: 3 },
+  ];
+  const { grouped } = groupMinorCategories(cats6, pts2, 3);
+
+  const out = bucketCategorySeries(grouped, 'month');
+
+  assert.equal(out.length, 1);
+  assert.equal(out[0].cat_1, 10); // فئة أعلى تبقى مفردة: 5 + 5
+  assert.equal(out[0].cat_4, undefined); // الهامشية حُذف مفتاحها الفردية
+  assert.equal(out[0].cat_other, 10); // (2+1+4) + 3 = 10 مجمعة في «أخرى»
+});
+
+test('OTHER_KEY ثابت «other» — مفتاح cat_other معروف', () => {
+  assert.equal(OTHER_KEY, 'other');
 });

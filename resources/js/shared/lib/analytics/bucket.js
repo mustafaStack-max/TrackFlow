@@ -173,3 +173,80 @@ export function bucketStocks(points, granularity, keys) {
     return out;
   });
 }
+
+/**
+ * ★ منطق «العزل» لمبيان الفئات — تجربة استخدام أسرع:
+ * النقر على فئة يعرضها وحدها مباشرة (بدل إخفاء البقية واحداً واحداً)،
+ * والنقر على المعزولة يعيد الكل. يعيد المفتاح النهائي لكل فترة.
+ */
+export function soloSelection(prev, clicked, allKeys) {
+  const keys = Array.isArray(allKeys) ? allKeys : [];
+
+  if (clicked === undefined || clicked === null) return null;
+
+  // النقر على الفئة المعزولة نفسها → إلغاء العزل (الكل ظاهر)
+  if (prev === clicked) return null;
+
+  // فترة معزولة جديدة — يعرضها وحدها فورًا
+  if (prev !== null && keys.includes(prev)) {
+    return clicked;
+  }
+
+  return clicked;
+}
+
+/**
+ * ★ تجميع الفئات الهامشية في خانة «أخرى».
+ * يُرجع قائمة أعلى N فئات (كما هي) + خانة مجمّعة لبقية الفئات
+ * تحمل المفتاح OTHER_KEY واسم label و مجموع القيم لكل نقطة.
+ */
+export const OTHER_KEY = 'other';
+
+export function groupMinorCategories(categories, points, topN = 5) {
+  const safeCats = Array.isArray(categories) ? categories : [];
+  const safePoints = Array.isArray(points) ? points : [];
+
+  if (safeCats.length <= topN) {
+    return { top: safeCats, other: null, grouped: safeCats.map((c) => c.id) };
+  }
+
+  // الفئات مرتبة تنازليًا حسب total من الخلفية — أعلى N تبقى كما هي
+  const top = safeCats.slice(0, topN);
+  const minor = safeCats.slice(topN);
+
+  const topIds = new Set(top.map((c) => c.id));
+  const minorIds = minor.map((c) => c.id);
+
+  const groupedPoints = safePoints.map((p) => {
+    const out = { ...p };
+
+    // احذف مفاتيح الفئات الصغيرة الفردية
+    minorIds.forEach((id) => {
+      delete out[`cat_${id}`];
+    });
+
+    // اجمعها في cat_<OTHER_KEY>
+    let otherSum = 0;
+    minorIds.forEach((id) => {
+      otherSum += Number(p[`cat_${id}`] || 0);
+    });
+
+    if (minor.length > 0) {
+      out[`cat_${OTHER_KEY}`] = round2(otherSum);
+    }
+
+    return out;
+  });
+
+  const otherTotal = round2(minor.reduce((s, c) => s + Number(c.total || 0), 0));
+
+  const other = {
+    id: OTHER_KEY,
+    name: `أخرى (${minor.length})`,
+    color_hex: null,
+    total: otherTotal,
+    count: minor.length,
+  };
+
+  return { top, other, grouped: groupedPoints };
+}
