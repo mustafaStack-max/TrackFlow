@@ -24,40 +24,18 @@ return new class extends Migration
         });
 
         /* ============================================================
-         | الأهداف المالية
+         | الأهداف المالية — financial_goals
+         * ------------------------------------------------------------
+         | ★ إصلاح: كانت هذه الهجرة تنشئ جدول financial_goals
+         | بمخطط قديم (current_amount/target_date/priority...) قبل
+         | هجرة 2026_12_14 التي تنشئه بالمخطط الفعلي المستخدم
+         | (saved_amount/deadline/completed_at). وبسبب حارس
+         | Schema::hasTable في هجرة 2026_12_14 كان الجدول النهائي
+         | يبقى بالمخطط القديم فيفشل كل ما يمسّ الأهداف.
+         | الحل: هذه الهجرة لا تنشئ الجدول إطلاقًا؛ المالك الوحيد
+         | للمخطط هو هجرة 2026_12_14. (goal_contributions المرتبط
+         | بالمخطط القديم لم يعد مستخدمًا في التطبيق فأُزيل معه.)
          * ============================================================ */
-        Schema::create('financial_goals', function (Blueprint $table) {
-            $table->id();
-            $table->uuid('uuid')->unique();
-            $table->foreignId('user_id')->constrained()->cascadeOnDelete();
-            $table->foreignId('account_id')->nullable()->constrained()->nullOnDelete();
-            $table->string('name');
-            $table->string('type')->default('savings'); // emergency_fund | savings | purchase | debt_payoff | investment
-            $table->decimal('target_amount', 15, 2);
-            $table->decimal('current_amount', 15, 2)->default(0);
-            $table->decimal('monthly_contribution', 15, 2)->nullable();
-            $table->date('target_date')->nullable();
-            $table->unsignedTinyInteger('priority')->default(3); // 1 = الأعلى
-            $table->string('icon')->nullable();
-            $table->string('color_hex', 7)->nullable();
-            $table->boolean('is_active')->default(true);
-            $table->timestamp('achieved_at')->nullable();
-            $table->timestamps();
-            $table->softDeletes();
-
-            $table->index(['user_id', 'is_active', 'priority']);
-        });
-
-        Schema::create('goal_contributions', function (Blueprint $table) {
-            $table->id();
-            $table->foreignId('goal_id')->constrained('financial_goals')->cascadeOnDelete();
-            $table->foreignId('transaction_id')->nullable()->constrained()->nullOnDelete();
-            $table->decimal('amount', 15, 2);
-            $table->date('contributed_at');
-            $table->timestamps();
-
-            $table->index(['goal_id', 'contributed_at']);
-        });
 
         /* ============================================================
          | لقطة سلوكية محسوبة دورياً (تجنّب إعادة حساب ثقيل في كل رسالة)
@@ -123,8 +101,6 @@ return new class extends Migration
 
         Schema::dropIfExists('agent_reminders');
         Schema::dropIfExists('behavioral_snapshots');
-        Schema::dropIfExists('goal_contributions');
-        Schema::dropIfExists('financial_goals');
         Schema::dropIfExists('agent_memories');
     }
 };
