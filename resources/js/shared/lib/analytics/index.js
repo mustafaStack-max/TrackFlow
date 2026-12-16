@@ -11,6 +11,7 @@ export {
   GRANULARITY_DEFS,
   autoGranularity,
   bucketSeries,
+  bucketCategorySeries,
   bucketStocks,
 } from './bucket';
 

@@ -21,6 +21,7 @@ export default function AnalyticsPage({
   overview = null,
   changeAnalysis = null,
   flow = [],
+  categoryFlow = null,
   concentration = null,
   wealth = null,
   insights = [],
@@ -59,6 +60,7 @@ useEffect(() => {
           'overview',
           'changeAnalysis',
           'flow',
+          'categoryFlow',
           'concentration',
           'wealth',
           'insights',
@@ -113,7 +115,12 @@ useEffect(() => {
 
         <ChangeAnalysisSection data={changeAnalysis} />
 
-        <TrendsPanelWidget flow={flow} wealth={wealth} periodLabel={periodLabel} />
+        <TrendsPanelWidget
+          flow={flow}
+          categoryFlow={categoryFlow}
+          wealth={wealth}
+          periodLabel={periodLabel}
+        />
 
         <div className="grid lg:grid-cols-2 gap-5">
           <Panel

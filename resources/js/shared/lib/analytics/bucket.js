@@ -106,6 +106,48 @@ export function bucketSeries(series, granularity) {
   }));
 }
 
+/**
+ * تجميع سلسلة إنفاق الفئات (نقاط يومية بمفاتيح cat_<id>) حسب الدقة.
+ * يرجع نقاطًا بقيم مجمّعة لكل فئة + إجمالي المصاريف لكل فترة.
+ */
+export function bucketCategorySeries(points, granularity) {
+  if (granularity === 'day' || !points.length) {
+    return points.map((p) => ({ ...p, label: dayLabel(p.date) }));
+  }
+
+  const keyFn = KEY_FNS[granularity] || monthKey;
+  const labelFn = LABEL_FNS[granularity] || monthLabel;
+  const groups = new Map();
+
+  points.forEach((r) => {
+    const k = keyFn(r.date);
+
+    if (!groups.has(k)) {
+      groups.set(k, { key: k, date: r.date, expense: 0 });
+    }
+
+    const g = groups.get(k);
+
+    Object.keys(r).forEach((field) => {
+      if (field === 'date' || field === 'label' || field === 'key') return;
+
+      if (field === 'cat' || field === 'expense') {
+        g.expense += Number(r[field] || 0);
+      } else if (field.startsWith('cat_')) {
+        g[field] = round2((g[field] || 0) + Number(r[field] || 0));
+      }
+    });
+
+    g.date = r.date;
+  });
+
+  return Array.from(groups.values()).map((g) => ({
+    ...g,
+    expense: round2(g.expense),
+    label: labelFn(g.date),
+  }));
+}
+
 export function bucketStocks(points, granularity, keys) {
   if (!points.length) return [];
 
