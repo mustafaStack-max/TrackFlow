@@ -1,5 +1,6 @@
-import { useCallback, useMemo } from 'react';
-import { Panel } from '@/shared/ui';
+import { useCallback, useMemo, useState } from 'react';
+import { COLORS as C } from '@/shared/lib/theme';
+import { Panel, ToggleGroup } from '@/shared/ui';
 import { useChartPrefs } from '@/shared/hooks';
 import { downloadCsv } from '@/shared/lib/utils';
 
@@ -7,9 +8,74 @@ import FlowToolbar from './FlowToolbar';
 import FlowStatsRow from './FlowStatsRow';
 import FlowChartBody from './FlowChartBody';
 import useFlowChartData from './useFlowChartData';
+import CategoryFlowChart from './CategoryFlowChart';
+import { bucketCategorySeries, autoGranularity } from '@/shared/lib/analytics';
+
+const VIEW_OPTIONS = [
+  { value: 'flow', label: 'التدفق المالي' },
+  { value: 'categories', label: 'حسب الفئة' },
+];
+
+function exportCategoryFlow(categoryFlow, granularity) {
+  const categories = categoryFlow?.categories || [];
+  const bucketed = bucketCategorySeries(categoryFlow?.points || [], granularity);
+
+  const header = ['الفترة', ...categories.map((c) => c.name), 'الإجمالي'];
+
+  const rows = bucketed.map((b) => [
+    b.label,
+    ...categories.map((c) => b[`cat_${c.id}`] || 0),
+    b.expense || 0,
+  ]);
+
+  downloadCsv([header, ...rows], `category-flow-${granularity}.csv`);
+}
+
+/* ★ عرض «حسب الفئة» — نفس شريط أدوات التدفق: فترة + دقة + تصدير */
+function CategoryFlowView({
+  categoryFlow,
+  range,
+  customFrom,
+  customTo,
+  onRangeChange,
+  granularity,
+  onGranularityChange,
+  periodLabel,
+  onExport,
+}) {
+  const points = categoryFlow?.points || [];
+
+  const effGranularity = useMemo(
+    () =>
+      granularity === 'auto' ? autoGranularity(points.length) : granularity,
+    [granularity, points.length]
+  );
+
+  return (
+    <>
+      <FlowToolbar
+        range={range}
+        customFrom={customFrom}
+        customTo={customTo}
+        onRangeChange={onRangeChange}
+        granularity={granularity}
+        effectiveGranularity={effGranularity}
+        onGranularityChange={onGranularityChange}
+        onExport={onExport}
+        canExport={points.length > 0}
+      />
+
+      <CategoryFlowChart
+        categoryFlow={categoryFlow}
+        granularity={effGranularity}
+      />
+    </>
+  );
+}
 
 export default function FlowChartSection({
   series = [],
+  categoryFlow = null,
   range = 'month',
   customFrom = null,
   customTo = null,
@@ -17,6 +83,7 @@ export default function FlowChartSection({
   periodLabel,
 }) {
   const [prefs, setPrefs] = useChartPrefs();
+  const [view, setView] = useState('flow');
 
   const custom = useMemo(
     () => (customFrom && customTo ? { from: customFrom, to: customTo } : null),
@@ -54,6 +121,11 @@ export default function FlowChartSection({
   );
 
   const handleExport = useCallback(() => {
+    if (view === 'categories') {
+      exportCategoryFlow(categoryFlow, prefs.granularity);
+      return;
+    }
+
     const rows = [
       ['الفترة', 'دخل', 'مصروف', 'صافي', 'تراكمي'],
       ...bucketed.map((b) => [
@@ -66,36 +138,63 @@ export default function FlowChartSection({
     ];
 
     downloadCsv(rows, `flow-${range}.csv`);
-  }, [bucketed, range]);
+  }, [view, categoryFlow, prefs.granularity, bucketed, range]);
 
   return (
-    <Panel title="تحليل التدفق المالي" badge={periodLabel}>
+    <Panel
+      title={view === 'flow' ? 'تحليل التدفق المالي' : 'الإنفاق حسب الفئة عبر الزمن'}
+      badge={periodLabel}
+      right={
+        <ToggleGroup
+          options={VIEW_OPTIONS}
+          value={view}
+          onChange={setView}
+          activeColor={C.gold}
+        />
+      }
+    >
       <div className="flex flex-col gap-4">
-        <FlowToolbar
-          range={range}
-          customFrom={customFrom}
-          customTo={customTo}
-          onRangeChange={onRangeChange}
-          granularity={prefs.granularity}
-          effectiveGranularity={effectiveGranularity}
-          onGranularityChange={handleGranularityChange}
-          prefs={prefs}
-          setPrefs={setPrefs}
-          onExport={handleExport}
-          canExport={bucketed.length > 0}
-        />
+        {view === 'flow' ? (
+          <>
+            <FlowToolbar
+              range={range}
+              customFrom={customFrom}
+              customTo={customTo}
+              onRangeChange={onRangeChange}
+              granularity={prefs.granularity}
+              effectiveGranularity={effectiveGranularity}
+              onGranularityChange={handleGranularityChange}
+              prefs={prefs}
+              setPrefs={setPrefs}
+              onExport={handleExport}
+              canExport={bucketed.length > 0}
+            />
 
-        <FlowStatsRow stats={stats} />
+            <FlowStatsRow stats={stats} />
 
-        <FlowChartBody
-          chartData={chartData}
-          bucketed={bucketed}
-          prefs={prefs}
-          peaks={peaks}
-          averages={averages}
-          budgetCeiling={budgetCeiling}
-          onToggleSeries={handleToggleSeries}
-        />
+            <FlowChartBody
+              chartData={chartData}
+              bucketed={bucketed}
+              prefs={prefs}
+              peaks={peaks}
+              averages={averages}
+              budgetCeiling={budgetCeiling}
+              onToggleSeries={handleToggleSeries}
+            />
+          </>
+        ) : (
+          <CategoryFlowView
+            categoryFlow={categoryFlow}
+            range={range}
+            customFrom={customFrom}
+            customTo={customTo}
+            onRangeChange={onRangeChange}
+            granularity={prefs.granularity}
+            onGranularityChange={handleGranularityChange}
+            periodLabel={periodLabel}
+            onExport={handleExport}
+          />
+        )}
       </div>
     </Panel>
   );

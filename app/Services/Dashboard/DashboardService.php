@@ -15,6 +15,7 @@ use Illuminate\Support\Carbon;
  * - KPIs
  * - السلسلة الزمنية
  * - توزيع التصنيفات
+ * - تدفق الإنفاق حسب التصنيف عبر الأيام (categoryFlow)
  * - توزيع الحسابات
  * - خريطة الحرارة
  * - آخر العمليات
@@ -102,6 +103,9 @@ class DashboardService
             $until
         );
 
+        // سلسلة إنفاق كل تصنيف عبر الأيام — لمبيان «حسب الفئة» في الداشبورد
+        $categoryFlow = $this->metrics->categoryDailyFlow($user, $since, $until);
+
         $accountBreakdown = $this->metrics->accountBreakdown(
             $user,
             $since,
@@ -152,6 +156,7 @@ class DashboardService
             ],
 
             'series' => $series,
+            'categoryFlow' => $categoryFlow,
             'categoryBreakdown' => $categoryBreakdown,
             'accountBreakdown' => $accountBreakdown,
             'accounts' => $accountBreakdown,

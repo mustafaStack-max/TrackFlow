@@ -15,6 +15,7 @@ import FlowChartSection from './charts/FlowChartSection';
 export default function DashboardPage(props) {
   const {
     series = [],
+    categoryFlow = null,
     kpis = {},
     accounts = [],
     categoryBreakdown = [],
@@ -59,6 +60,7 @@ export default function DashboardPage(props) {
 
         <FlowChartSection
           series={series}
+          categoryFlow={categoryFlow}
           range={range}
           customFrom={custom?.from}
           customTo={custom?.to}

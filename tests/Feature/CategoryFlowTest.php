@@ -6,14 +6,14 @@ use App\Models\Account;
 use App\Models\Category;
 use App\Models\Transaction;
 use App\Models\User;
-use App\Services\AnalyticsService;
+use App\Services\Dashboard\DashboardService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 /**
- * ★ سلسلة إنفاق الفئات عبر الزمن (مبيان «حسب الفئة» في صفحة التحليلات).
+ * ★ سلسلة إنفاق الفئات عبر الزمن (مبيان «حسب الفئة» في لوحة التحكم).
  */
 class CategoryFlowTest extends TestCase
 {
@@ -85,7 +85,7 @@ class CategoryFlowTest extends TestCase
         $this->spend(30, '2026-03-01 12:00:00', $this->food);
         $this->spend(20, '2026-03-12 12:00:00', $this->food);
 
-        $service = app(AnalyticsService::class);
+        $service = app(DashboardService::class);
         $data = $service->build($this->user, range: 'month');
 
         $cf = $data['categoryFlow'];
@@ -119,7 +119,7 @@ class CategoryFlowTest extends TestCase
         $this->income(5000, '2026-03-01 09:00:00');
         $this->spend(80, '2026-03-01 10:00:00', $this->transport);
 
-        $service = app(AnalyticsService::class);
+        $service = app(DashboardService::class);
         $data = $service->build($this->user, range: 'month');
 
         $cf = $data['categoryFlow'];
@@ -159,7 +159,7 @@ class CategoryFlowTest extends TestCase
             [$otherCat->id, $this->user->id]
         );
 
-        $service = app(AnalyticsService::class);
+        $service = app(DashboardService::class);
         $data = $service->build($this->user, range: 'month');
 
         $cf = $data['categoryFlow'];
@@ -174,12 +174,12 @@ class CategoryFlowTest extends TestCase
         $this->assertEquals(60, $day5['expense']);
     }
 
-    public function test_analytics_page_receives_category_flow_prop(): void
+    public function test_dashboard_page_receives_category_flow_prop(): void
     {
         $this->spend(120, '2026-03-01 10:00:00');
 
         $this->actingAs($this->user)
-            ->get(route('analytics.index', ['range' => 'month']))
+            ->get(route('dashboard', ['range' => 'month']))
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->where('categoryFlow.categories.0.name', 'مواصلات')
@@ -187,9 +187,21 @@ class CategoryFlowTest extends TestCase
                 ->has('categoryFlow.points'));
     }
 
+    public function test_analytics_page_no_longer_receives_category_flow_prop(): void
+    {
+        $this->spend(120, '2026-03-01 10:00:00');
+
+        // المبيان انتقل للوحة التحكم — صفحة التحليلات لم تعد ترسله
+        $this->actingAs($this->user)
+            ->get(route('analytics.index', ['range' => '90d']))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->missing("categoryFlow"));
+    }
+
     public function test_empty_range_yields_empty_series(): void
     {
-        $service = app(AnalyticsService::class);
+        $service = app(DashboardService::class);
         $data = $service->build($this->user, range: 'month');
 
         $cf = $data['categoryFlow'];

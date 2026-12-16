@@ -32,7 +32,9 @@ export default function FlowToolbar({
           onChange={onGranularityChange}
         />
 
-        <FlowOptionsPanel prefs={prefs} setPrefs={setPrefs} />
+        {prefs && setPrefs ? (
+          <FlowOptionsPanel prefs={prefs} setPrefs={setPrefs} />
+        ) : null}
 
         <button
           type="button"
