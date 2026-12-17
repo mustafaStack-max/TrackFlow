@@ -14,7 +14,7 @@ import { COLORS as C, FONT as F } from '@/shared/lib/theme';
 import { fmtAxis, fmtMAD } from '@/shared/lib/format';
 import { bucketSeries } from '@/shared/lib/analytics';
 import { EmptyState } from '@/shared/ui';
-import { ChartStatCard, TooltipBox } from '@/shared/charts';
+import { TooltipBox } from '@/shared/charts';
 
 function TrendTooltip({ active, payload, label }) {
   if (!active || !payload?.length) return null;
@@ -66,41 +66,7 @@ export default function TrendChart({ flow = [], granularity = 'day' }) {
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="grid grid-cols-3 gap-3">
-        <ChartStatCard
-          label="إجمالي الدخل"
-          color={C.green}
-          value={
-            <>
-              {fmtMAD(totals.totalIncome)}{' '}
-              <span className="text-[0.55rem]">MAD</span>
-            </>
-          }
-        />
-
-        <ChartStatCard
-          label="إجمالي المصاريف"
-          color={C.red}
-          value={
-            <>
-              {fmtMAD(totals.totalExpense)}{' '}
-              <span className="text-[0.55rem]">MAD</span>
-            </>
-          }
-        />
-
-        <ChartStatCard
-          label="صافي الفترة"
-          color={totals.totalNet >= 0 ? C.green : C.red}
-          value={
-            <>
-              {totals.totalNet >= 0 ? '+' : ''}
-              {fmtMAD(totals.totalNet)}{' '}
-              <span className="text-[0.55rem]">MAD</span>
-            </>
-          }
-        />
-      </div>
+      {/* ★ إجماليات الدخل/المصاريف/الصافي تظهر في بطاقات KPI أعلى الصفحة — لا تكرار هنا */}
 
       <div className="w-full" style={{ height: 340 }}>
         <ResponsiveContainer width="100%" height="100%">

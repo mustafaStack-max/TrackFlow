@@ -16,6 +16,7 @@ export {
   soloSelection,
   groupMinorCategories,
   OTHER_KEY,
+  buildWaterfall,
 } from './bucket';
 
 export { projectSeries, extendDates } from './projection';

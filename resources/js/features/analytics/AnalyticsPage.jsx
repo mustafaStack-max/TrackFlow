@@ -79,7 +79,7 @@ useEffect(() => {
       : concentration.status === 'medium'
         ? 'متوسط'
         : 'صحي'
-    : 'PENDING';
+    : 'قيد التحميل';
 
   return (
     <AuthenticatedLayout>
@@ -111,7 +111,11 @@ useEffect(() => {
           periodLabel={periodLabel}
         />
 
-        <ChangeAnalysisSection data={changeAnalysis} />
+        <ChangeAnalysisSection
+          data={changeAnalysis}
+          periodLabel={periodLabel}
+          previousPeriodLabel={previousPeriodLabel}
+        />
 
         <TrendsPanelWidget
           flow={flow}
@@ -139,7 +143,7 @@ useEffect(() => {
 
           <Panel
             title="التوصيات الذكية"
-            badge={insights.length > 0 ? `${insights.length} توصية` : 'PENDING'}
+            badge={insights.length > 0 ? `${insights.length} توصية` : 'لا توصيات بعد'}
             right={
               insights.length > 0 && insights.some((i) => i.type === 'danger') ? (
                 <span

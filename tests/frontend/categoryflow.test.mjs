@@ -12,8 +12,13 @@ import { register } from 'node:module';
 // تعليم Node حل @/ → ./resources/js/
 register('./alias-loader.mjs', import.meta.url);
 
-const { bucketCategorySeries, soloSelection, groupMinorCategories, OTHER_KEY } =
-  await import('../../resources/js/shared/lib/analytics/bucket.js');
+const {
+  bucketCategorySeries,
+  soloSelection,
+  groupMinorCategories,
+  buildWaterfall,
+  OTHER_KEY,
+} = await import('../../resources/js/shared/lib/analytics/bucket.js');
 
 /* ── تجميع شهري ── */
 
@@ -169,4 +174,70 @@ test('«أخرى» تُجمع في bucketCategorySeries كأي فئة (تكام�
 
 test('OTHER_KEY ثابت «other» — مفتاح cat_other معروف', () => {
   assert.equal(OTHER_KEY, 'other');
+});
+
+/* ── ★ مبيان الشلال: لماذا تغيّر صرفك؟ ── */
+
+const wfCats = [
+  { id: 1, name: 'مطاعم', diff: 300, direction: 'up' },
+  { id: 2, name: 'نقل', diff: -100, direction: 'down' },
+  { id: 3, name: 'تسوق', diff: 50, direction: 'up' },
+];
+
+test('الشلال: السابق → مساهمات → الحالي، المؤشر يتسلسل صحيحًا', () => {
+  const wf = buildWaterfall(wfCats, 1000, 1250);
+
+  assert.equal(wf.points.length, 3);
+  assert.equal(wf.previousTotal, 1000);
+  assert.equal(wf.currentTotal, 1250);
+
+  // مطاعم: من 1000 إلى 1300
+  assert.equal(wf.points[0].start, 1000);
+  assert.equal(wf.points[0].end, 1300);
+  assert.equal(wf.points[0].delta, 300);
+
+  // نقل: من 1300 إلى 1200 (انخفاض)
+  assert.equal(wf.points[1].start, 1300);
+  assert.equal(wf.points[1].end, 1200);
+  assert.equal(wf.points[1].delta, -100);
+
+  // تسوق: من 1200 إلى 1250 — النهاية تطابق الحالي
+  assert.equal(wf.points[2].end, 1250);
+});
+
+test('الشلال: يرتب حسب |المساهمة| تنازليًا — الأكبر أولًا', () => {
+  const wf = buildWaterfall(wfCats, 1000, 1250);
+
+  assert.equal(wf.points[0].name, 'مطاعم'); // 300
+  assert.equal(wf.points[1].name, 'نقل'); // -100
+  assert.equal(wf.points[2].name, 'تسوق'); // 50
+});
+
+test('الشلال: تجميع الفئات الهامشية في «أخرى»', () => {
+  const many = [
+    ...wfCats,
+    { id: 4, name: 'قهوة', diff: 10, direction: 'up' },
+    { id: 5, name: 'بقالة', diff: -5, direction: 'down' },
+  ];
+  // إجمالي التغير: 300-100+50+10-5 = 255
+
+  const wf = buildWaterfall(many, 1000, 1255, 3);
+
+  assert.equal(wf.points.length, 4); // 3 أعلى + أخرى
+  const other = wf.points[3];
+
+  assert.equal(other.id, OTHER_KEY);
+  assert.equal(other.delta, 5); // 10 - 5
+  assert.equal(other.name, 'أخرى (2)');
+});
+
+test('الشلال: فئات بلا فرق أو مدخلات فارغة → نقاط فارغة آمنة', () => {
+  assert.equal(buildWaterfall([], 0, 0).points.length, 0);
+
+  const zeroCats = [
+    { id: 1, name: 'س', diff: 0, direction: 'stable' },
+    { id: 2, name: 'ص', diff: 0.001, direction: 'stable' },
+  ];
+
+  assert.equal(buildWaterfall(zeroCats, 500, 500).points.length, 0);
 });

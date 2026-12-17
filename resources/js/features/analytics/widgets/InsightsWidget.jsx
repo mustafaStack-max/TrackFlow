@@ -1,3 +1,4 @@
+import { router } from '@inertiajs/react';
 import { COLORS as C, FONT as F } from '@/shared/lib/theme';
 import { EmptyState, INSIGHT_TYPES } from '@/shared/ui';
 import InsightCard from './InsightCard';
@@ -6,7 +7,21 @@ const TYPE_ORDER = ['danger', 'warning', 'success', 'info'];
 
 export default function InsightsWidget({ insights = [] }) {
   if (!insights || insights.length === 0) {
-    return <EmptyState>// لا توجد توصيات ذكية //</EmptyState>;
+    return (
+      <EmptyState>
+        // لا توجد توصيات ذكية — جرّب فترة أطول أو أضف معاملات //
+        <div className="mt-3">
+          <button
+            type="button"
+            onClick={() => router.get('/transactions')}
+            className={`${F.ar} text-[0.72rem] font-bold px-3 py-1.5 border rounded transition-all hover:brightness-110`}
+            style={{ borderColor: `${C.green}88`, color: C.green, background: `${C.green}0d` }}
+          >
+            أضف معاملة
+          </button>
+        </div>
+      </EmptyState>
+    );
   }
 
   const counts = insights.reduce((acc, i) => {
@@ -21,10 +36,10 @@ export default function InsightsWidget({ insights = [] }) {
         style={{ borderColor: C.b }}
       >
         <span
-          className={`${F.mono} text-[0.58rem] tracking-[2px]`}
-          style={{ color: C.t4 }}
+          className={`${F.ar} text-[0.68rem] font-semibold`}
+          style={{ color: C.t3 }}
         >
-          ANALYTICS SUMMARY
+          ملخص التحليلات
         </span>
 
         {TYPE_ORDER.filter((t) => counts[t] > 0).map((t) => {
@@ -53,10 +68,10 @@ export default function InsightsWidget({ insights = [] }) {
       </div>
 
       <div
-        className={`${F.mono} text-[0.58rem] tracking-[1px] pt-2 text-center`}
+        className={`${F.ar} text-[0.62rem] pt-2 text-center`}
         style={{ color: C.t4 }}
       >
-        // التوصيات تعتمد على بيانات الفترة المختارة وتحديث كل تغيير فترة //
+        // التوصيات تعتمد على بيانات الفترة المختارة وتُحدَّث مع كل تغيير فترة //
       </div>
     </div>
   );

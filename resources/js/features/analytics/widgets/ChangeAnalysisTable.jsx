@@ -2,7 +2,7 @@ import { COLORS as C, FONT as F } from '@/shared/lib/theme';
 import { fmtMAD } from '@/shared/lib/format';
 import { EmptyState } from '@/shared/ui';
 
-export default function ChangeAnalysisTable({ data = null }) {
+export default function ChangeAnalysisTable({ data = null, periodLabel, previousPeriodLabel }) {
   if (!data || !data.categories || data.categories.length === 0) {
     return <EmptyState>// لا توجد مصاريف لمقارنتها في هاتين الفترتين //</EmptyState>;
   }
@@ -31,7 +31,7 @@ export default function ChangeAnalysisTable({ data = null }) {
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         <div className="border p-3" style={{ borderColor: C.b, background: C.card2 }}>
           <div className={`${F.mono} text-[0.55rem] tracking-[2px] mb-1`} style={{ color: C.t4 }}>
-            الفترة الحالية
+            {periodLabel || 'الفترة الحالية'}
           </div>
           <div className={`${F.mono} text-[1.1rem] font-bold`} style={{ color: C.t1 }}>
             {fmtMAD(currentTotal)}{' '}
@@ -41,7 +41,7 @@ export default function ChangeAnalysisTable({ data = null }) {
 
         <div className="border p-3" style={{ borderColor: C.b, background: C.card2 }}>
           <div className={`${F.mono} text-[0.55rem] tracking-[2px] mb-1`} style={{ color: C.t4 }}>
-            الفترة السابقة
+            {previousPeriodLabel || 'الفترة السابقة'}
           </div>
           <div className={`${F.mono} text-[1.1rem] font-bold`} style={{ color: C.t1 }}>
             {fmtMAD(previousTotal)}{' '}

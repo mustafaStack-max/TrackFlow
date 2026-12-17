@@ -52,7 +52,7 @@ export default function ConcentrationWidget({ data = null }) {
               className={`${F.mono} text-[0.58rem] tracking-[2px] mb-1`}
               style={{ color: C.t4 }}
             >
-              STATUS · FOCUS LEVEL
+              مستوى التركيز
             </div>
 
             <div className="flex items-center gap-2">
@@ -120,7 +120,7 @@ export default function ConcentrationWidget({ data = null }) {
           className={`${F.mono} text-[0.6rem] tracking-[2px]`}
           style={{ color: C.t4 }}
         >
-          TOP 3 EXPENSE CATEGORIES
+          أعلى 3 تصنيفات في الإنفاق
         </div>
 
         {top3.map((cat, idx) => (

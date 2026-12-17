@@ -11,17 +11,17 @@ import {
 } from 'recharts';
 import { COLORS as C, FONT as F } from '@/shared/lib/theme';
 import { fmtAxis, fmtMAD } from '@/shared/lib/format';
-import { bucketStocks } from '@/shared/lib/analytics';
+import { bucketStocks, soloSelection } from '@/shared/lib/analytics';
 import { EmptyState } from '@/shared/ui';
-import { ChartLegend, ChartStatCard, TooltipBox } from '@/shared/charts';
+import { ChartStatCard, TooltipBox } from '@/shared/charts';
 
-function WealthTooltip({ active, payload, label, lines, hidden, changes }) {
+function WealthTooltip({ active, payload, label, lines, solo, changes }) {
   if (!active || !payload?.length) return null;
 
   const d = payload[0]?.payload;
   if (!d) return null;
 
-  const visible = lines.filter((l) => !hidden.has(l.key));
+  const visible = solo === null ? lines : lines.filter((l) => l.key === solo);
   const change = changes.get(d.date);
 
   const rows = visible.map((l) => ({
@@ -43,7 +43,8 @@ function WealthTooltip({ active, payload, label, lines, hidden, changes }) {
 
 export default function WealthChart({ data = null, granularity = 'day' }) {
   const gid = useId().replace(/[^a-zA-Z0-9]/g, '');
-  const [hidden, setHidden] = useState(() => new Set());
+  /* ★ عزل بنقرة واحدة — نفس نمط مبيان الفئات في الداشبورد (اتساق عقلي واحد) */
+  const [solo, setSolo] = useState(null);
 
   const lines = useMemo(() => data?.lines ?? [], [data]);
   const keys = useMemo(() => lines.map((l) => l.key), [lines]);
@@ -90,7 +91,8 @@ export default function WealthChart({ data = null, granularity = 'day' }) {
     const vals = [];
     points.forEach((p) =>
       lines.forEach((l) => {
-        if (!hidden.has(l.key) && typeof p[l.key] === 'number') {
+        const shown = solo === null || l.key === solo;
+        if (shown && typeof p[l.key] === 'number') {
           vals.push(p[l.key]);
         }
       })
@@ -106,19 +108,16 @@ export default function WealthChart({ data = null, granularity = 'day' }) {
       Math.floor((min - pad) / 100) * 100,
       Math.ceil((max + pad) / 100) * 100,
     ];
-  }, [points, lines, hidden]);
+  }, [points, lines, solo]);
 
   if (!data || !lines.length || !points.length) {
     return <EmptyState>// لا توجد حسابات لعرض تطور الثروة //</EmptyState>;
   }
 
-  const toggle = (key) =>
-    setHidden((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
+  /* ★ عزل بنقرة: نقر على حساب يعرضه وحده، نقر ثانية يعيد الكل */
+  const handleLegendClick = (key) => {
+    setSolo((prev) => soloSelection(prev, key, keys));
+  };
 
   const accountLines = lines.filter((l) => l.key !== 'total');
   const curveType = granularity === 'day' ? 'stepAfter' : 'monotone';
@@ -176,11 +175,71 @@ export default function WealthChart({ data = null, granularity = 'day' }) {
         />
       </div>
 
-      <ChartLegend
-        items={legendItems}
-        hidden={[...hidden]}
-        onToggle={toggle}
-      />
+      {/* ★ وسيلة إيضاح بعزل بنقرة — متطابقة مع مبيان الفئات في الداشبورد */}
+      <div className="flex flex-wrap items-center justify-center gap-2">
+        <button
+          type="button"
+          onClick={() => setSolo(null)}
+          className={`${F.head} flex items-center gap-1.5 text-[0.72rem] font-semibold px-2.5 py-1 border transition-colors`}
+          style={{
+            borderColor: solo === null ? C.gold : C.b,
+            color: solo === null ? C.gold : C.t3,
+            background: solo === null ? `${C.gold}11` : 'transparent',
+          }}
+        >
+          <span
+            className="w-2 h-2 rounded-full"
+            style={{
+              background: solo === null
+                ? C.gold
+                : `linear-gradient(135deg, ${C.gold} 33%, ${C.cyan} 33%, ${C.cyan} 66%, ${C.green} 66%)`,
+            }}
+          />
+          الكل
+        </button>
+
+        {legendItems.map((item) => {
+          const isSolo = solo === item.key;
+
+          return (
+            <button
+              key={item.key}
+              type="button"
+              onClick={() => handleLegendClick(item.key)}
+              className={`${F.head} flex items-center gap-1.5 text-[0.72rem] font-semibold px-2.5 py-1 border transition-colors`}
+              style={{
+                borderColor: isSolo ? item.color : C.b,
+                color: isSolo ? item.color : C.t3,
+                background: isSolo ? `${item.color}11` : 'transparent',
+              }}
+              title={isSolo ? 'معروض وحده — انقر للكل' : 'اعرضه وحده'}
+            >
+              <span
+                className="w-2 h-2 rounded-full"
+                style={{ background: item.color }}
+              />
+              {item.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {solo !== null && (
+        <div
+          className="text-center text-[0.68rem] font-medium"
+          style={{ color: C.t4 }}
+        >
+          معروض: حساب واحد فقط —{' '}
+          <button
+            type="button"
+            onClick={() => setSolo(null)}
+            className="underline font-semibold"
+            style={{ color: C.gold }}
+          >
+            إظهار الكل
+          </button>
+        </div>
+      )}
 
       <div className="w-full" style={{ height: 320 }}>
         <ResponsiveContainer width="100%" height="100%">
@@ -214,12 +273,12 @@ export default function WealthChart({ data = null, granularity = 'day' }) {
 
             <Tooltip
               content={
-                <WealthTooltip lines={lines} hidden={hidden} changes={changes} />
+                <WealthTooltip lines={lines} solo={solo} changes={changes} />
               }
               cursor={{ stroke: C.greenDim, strokeDasharray: '3 3' }}
             />
 
-            {!hidden.has('total') && (
+            {(solo === null || solo === 'total') && (
               <Area
                 type={curveType}
                 dataKey="total"
@@ -234,7 +293,7 @@ export default function WealthChart({ data = null, granularity = 'day' }) {
 
             {accountLines.map(
               (l) =>
-                !hidden.has(l.key) && (
+                (solo === null || solo === l.key) && (
                   <Line
                     key={l.key}
                     type={curveType}
@@ -253,10 +312,10 @@ export default function WealthChart({ data = null, granularity = 'day' }) {
       </div>
 
       <div
-        className={`${F.mono} text-[0.58rem] tracking-[1px] pt-2 border-t text-center`}
+        className={`${F.mono} text-[0.58rem] pt-2 border-t text-center`}
         style={{ borderColor: C.b, color: C.t4 }}
       >
-        // الثروة = الرصيد الابتدائي لكل حساب + سجل العمليات (transaction_date) · تُعرض بدقة {granularity} //
+        // الثروة = الرصيد الابتدائي لكل حساب + سجل العمليات · تُعرض بدقة {granularity} //
       </div>
     </div>
   );

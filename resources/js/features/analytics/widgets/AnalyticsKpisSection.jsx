@@ -138,7 +138,7 @@ export default function AnalyticsKpisSection({
         <KpiCard
           icon={IcoScale}
           color={net >= 0 ? C.green : C.red}
-          tag="NET"
+          tag="الصافي"
           value={
             <span dir="ltr">
               {`${net >= 0 ? '+' : '-'}${fmtMAD(Math.abs(net))} MAD`}
@@ -156,7 +156,7 @@ export default function AnalyticsKpisSection({
         <KpiCard
           icon={IcoPercent}
           color={savingsColor}
-          tag="SAVING"
+          tag="الادخار"
           value={savingsRate === null ? '—' : `${savingsRate}%`}
           label="معدل الادخار"
           sub={

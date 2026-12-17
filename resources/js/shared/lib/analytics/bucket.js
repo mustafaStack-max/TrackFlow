@@ -202,6 +202,69 @@ export function soloSelection(prev, clicked, allKeys) {
  */
 export const OTHER_KEY = 'other';
 
+/**
+ * ★ تحويل بيانات «لماذا تغيّر صرفك؟» إلى نقاط مبيان شلال.
+ * السؤال بصري — الإجابة يجب أن تكون بصرية:
+ *   السابق ── [مساهمات +/-] ──> الحالي
+ * كل فئة تصبح شريحة: مساهمة موجبة (ارتفاع، أحمر) أو سالبة (انخفاض، أخضر).
+ * يعيد نقاطًا: { name, start, end, delta, direction } + إجماليات للملخص.
+ */
+export function buildWaterfall(categories, previousTotal, currentTotal, topN = 5) {
+  const cats = (Array.isArray(categories) ? categories : [])
+    .filter((c) => c && Math.abs(Number(c.diff) || 0) > 0.005)
+    .sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff));
+
+  if (!cats.length) {
+    return { points: [], top: [], previousTotal: 0, currentTotal: 0, shown: 0 };
+  }
+
+  // أعلى N مساهمات + «أخرى» لبقية الفئات الصغيرة
+  const top = cats.slice(0, topN);
+  const rest = cats.slice(topN);
+
+  let cursor = previousTotal;
+  const points = top.map((c) => {
+    const delta = Number(c.diff) || 0;
+    const p = {
+      id: c.id,
+      name: c.name,
+      color_hex: c.color_hex,
+      start: cursor,
+      end: cursor + delta,
+      delta,
+      direction: c.direction,
+    };
+
+    cursor += delta;
+
+    return p;
+  });
+
+  if (rest.length > 0) {
+    const restDelta = rest.reduce((s, c) => s + (Number(c.diff) || 0), 0);
+
+    points.push({
+      id: OTHER_KEY,
+      name: `أخرى (${rest.length})`,
+      color_hex: null,
+      start: cursor,
+      end: cursor + restDelta,
+      delta: restDelta,
+      direction: restDelta > 0 ? 'up' : 'down',
+    });
+
+    cursor += restDelta;
+  }
+
+  return {
+    points,
+    top,
+    previousTotal: round2(previousTotal),
+    currentTotal: round2(currentTotal),
+    shown: cats.length,
+  };
+}
+
 export function groupMinorCategories(categories, points, topN = 5) {
   const safeCats = Array.isArray(categories) ? categories : [];
   const safePoints = Array.isArray(points) ? points : [];
