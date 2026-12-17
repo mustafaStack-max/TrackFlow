@@ -65,12 +65,16 @@ export default function WealthChart({ data = null, granularity = 'day' }) {
   }, [points]);
 
   const stats = useMemo(() => {
-    if (points.length < 2) return null;
+    if (points.length < 1) return null;
 
-    const first = points[0];
     const last = points[points.length - 1];
-    const abs = Math.round((last.total - first.total) * 100) / 100;
-    const pct = first.total > 0 ? Math.round((abs / first.total) * 1000) / 10 : null;
+    /* ★ BUG-C: «بداية العرض» كانت أول نقطة مُجمَّعة — عند التجميع الشهري/الأسبوعي
+       تبتلع أول مجموعة حركات اليوم الأول (راتب أول الشهر!) فتُقاس النسبة من
+       نهاية الشهر الأول → نسبة سالبة زائفة. المرجع الصحيح: بداية الفترة الحقيقية
+       (ثروة ما قبل حركات أول يوم) التي ترسلها الخدمة في data.start. */
+    const anchor = Number(data?.start ?? points[0].total) || points[0].total;
+    const abs = Math.round((last.total - anchor) * 100) / 100;
+    const pct = anchor !== 0 ? Math.round((abs / Math.abs(anchor)) * 1000) / 10 : null;
 
     let best = null;
     let worst = null;
@@ -82,8 +86,8 @@ export default function WealthChart({ data = null, granularity = 'day' }) {
       if (!worst || ch < worst.ch) worst = { ch, label: p.label };
     });
 
-    return { first, last, abs, pct, best, worst };
-  }, [points]);
+    return { last, anchor, abs, pct, best, worst };
+  }, [points, data]);
 
   const domain = useMemo(() => {
     if (!points.length) return [0, 'auto'];
@@ -143,7 +147,7 @@ export default function WealthChart({ data = null, granularity = 'day' }) {
               <span className="text-[0.55rem]">MAD</span>
             </>
           }
-          sub={`بداية العرض: ${fmtMAD(points[0]?.total ?? 0)} MAD`}
+          sub={`بداية الفترة: ${fmtMAD(stats?.anchor ?? 0)} MAD`}
         />
 
         <ChartStatCard

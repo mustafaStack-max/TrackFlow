@@ -18,7 +18,10 @@ class WealthMetricsService
     public function wealthFlow(User $user, Carbon $since, Carbon $until): array
     {
 
-        $accounts = $user->accounts()->withTrashed()->get();
+        /* ★ BUG-B: الحسابات المحذوفة نُزّلت من المبيان (مع رصيدها المتجمد) بينما
+           «current» = مجموع النشطة فقط → تعارض أرقام. المبيان = الحسابات النشطة
+           مثل DashboardService — الثروة تُقاس على العالم الحي لا الأرشيف. */
+        $accounts = $user->accounts()->get();
 
         if ($accounts->isEmpty()) {
             return ['lines' => [], 'points' => [], 'current' => 0.0, 'start' => 0.0];
@@ -106,21 +109,36 @@ class WealthMetricsService
             return $point;
         };
 
-     
+        /* ★ BUG-A (أصل تقرير المستخدم): كانت الحلقة تبدأ addDay() فتتسرب معاملات
+           وتحويلات أول يوم في الفترة من خط الثروة كليًا — راتب أول الشهر يختفي
+           فيتولّد «نمو» سالب زائف وأرقام ناقصة وخط نقد مسطح.
+           أول نقطة الآن تُبث بعد دمج حركات أول يوم، والحلقة تستمر من الغد. */
         $points = [];
-        
- 
-        $open = $makePoint($start->format('Y-m-d'));
-        $points[] = $open;
+
+        $firstDayKey = $start->format('Y-m-d');
+        $dayNets = $byDay[$firstDayKey] ?? [];
+        $lastEmitted = $firstDayKey;
+
+        /* المرساة: ثروة ما قبل أي حركة داخل الفترة — منها يُقاس النمو الكامل */
+        $opening = $makePoint($firstDayKey);
+
+        if ($dayNets) {
+            foreach ($dayNets as $accId => $net) {
+                if (isset($running[$accId])) {
+                    $running[$accId] += $net;
+                }
+            }
+        }
+
+        $points[] = $makePoint($firstDayKey);
 
         $cursor = $start->copy()->addDay();
-        $lastEmitted = $open['date'];
 
         while ($cursor->lte($end)) {
             $key = $cursor->format('Y-m-d');
             $dayNets = $byDay[$key] ?? [];
 
-      
+
             if ($dayNets) {
                 foreach ($dayNets as $accId => $net) {
                     if (isset($running[$accId])) {
@@ -155,7 +173,9 @@ class WealthMetricsService
             'lines' => $lines,
             'points' => $points,
             'current' => round($currentWealth, 2),
-            'start' => $open['total'],
+            /* ★ المرجع الحقيقي: ثروة ما قبل أي حركة داخل الفترة (BUG-C) —
+               النمو في الواجهة = current_total − start يشمل حركات أول يوم أيضًا */
+            'start' => $opening['total'],
         ];
     }
 

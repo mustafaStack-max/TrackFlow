@@ -1,0 +1,229 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Account;
+use App\Models\Category;
+use App\Models\Transfer;
+use App\Models\Transaction;
+use App\Models\User;
+use App\Services\Metrics\WealthMetricsService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
+use Tests\TestCase;
+
+/**
+ * ★ مقياس تطور الثروة (صفحة التحليلات) — بعد إصلاح الأخطاء الثلاثة:
+ *
+ * A) أول يوم في الفترة: كانت حركاته تُقفز من الخط كليًا (راتب أول الشهر يختفي
+ *    → «نمو» سالب زائف وأرقام ناقصة وخط نقد مسطح).
+ * B) الحسابات المحذوفة كانت تُعرض في الخط بينما «current» = النشطة فقط.
+ * C) «start» المُرسلة للواجهة كانت ثروة ما قبل حركات أول يوم — لا ثروة أول نقطة.
+ */
+class WealthMetricsTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected User $user;
+    protected Account $cash;
+    protected Account $bank;
+    protected Category $salary;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Carbon::setTestNow(Carbon::parse('2026-06-30 12:00:00'));
+
+        $this->user = User::factory()->create();
+        $this->cash = Account::factory()->create([
+            'user_id' => $this->user->id,
+            'name' => 'نقد',
+            'balance' => 0, // نضبط الرصيد يدويًا تحت كل شاهد
+        ]);
+        $this->bank = Account::factory()->create([
+            'user_id' => $this->user->id,
+            'name' => 'بنك',
+            'balance' => 0,
+        ]);
+        $this->salary = Category::factory()->create([
+            'user_id' => $this->user->id,
+            'name' => 'راتب',
+        ]);
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow(null);
+        parent::tearDown();
+    }
+
+    /* إنشاء معاملة مباشرة (الرصيد نضبطه يدويًا مع كل شاهد — الخدمة تقرأ
+       التاريخ وتشتق الابتدائي، وهذا بالضبط الثابت الذي تختبره الحالات) */
+    private function tx(Account $acc, string $type, float $amount, string $date): Transaction
+    {
+        return Transaction::create([
+            'user_id' => $this->user->id,
+            'account_id' => $acc->id,
+            'category_id' => $this->salary->id,
+            'type' => $type,
+            'description' => 'شاهد',
+            'amount' => $amount,
+            'currency' => 'MAD',
+            'transaction_date' => $date,
+        ]);
+    }
+
+    private function flow(string $from, string $to): array
+    {
+        $svc = app(WealthMetricsService::class);
+
+        return $svc->wealthFlow(
+            $this->user,
+            Carbon::parse($from),
+            Carbon::parse($to)
+        );
+    }
+
+    /* ─────────── A: معاملات أول يوم في الفترة ─────────── */
+
+    public function test_first_day_transactions_enter_the_wealth_line(): void
+    {
+        // راتب 10000 يوم أول الفترة + مصروف 200 في اليوم التالي
+        $this->tx($this->cash, 'income', 10000, '2026-06-01 09:00');
+        $this->cash->update(['balance' => 10000]);
+        $this->tx($this->cash, 'expense', 200, '2026-06-02 10:00');
+        $this->cash->update(['balance' => 9800]);
+
+        $w = $this->flow('2026-06-01', '2026-06-30');
+
+        $this->assertCount(2, $w['points']);
+        $last = end($w['points']);
+
+        // قبل الإصلاح: 9800 - 10000 = سالب زائف. بعده: ثروة البداية 0 + كامل الحركات
+        $this->assertEquals(9800.0, $last['total']);
+        $this->assertEquals(9800.0, $last['acc_' . $this->cash->id]);
+    }
+
+    public function test_growth_is_measured_from_true_period_start(): void
+    {
+        $this->tx($this->cash, 'income', 10000, '2026-06-01 09:00');
+        $this->cash->update(['balance' => 10000]);
+
+        $w = $this->flow('2026-06-01', '2026-06-30');
+
+        /* المرساة = ثروة ما قبل أي حركة داخل الفترة = 0
+           → النمو = 10000 − 0 = +10000 (لا نقطة أولى بعد الراتب تُقاس منها) */
+        $this->assertEquals(0.0, $w['start']);
+        $this->assertEquals(10000.0, end($w['points'])['total']);
+    }
+
+    public function test_opening_balance_only_account_is_flat(): void
+    {
+        // حساب برصيد افتتاحي فقط (لا معاملات) — الخط مستقر على الرصيد نفسه
+        $this->cash->update(['balance' => 5000]);
+
+        $w = $this->flow('2026-06-01', '2026-06-30');
+
+        $this->assertEquals(5000.0, $w['start']);
+        $this->assertEquals(5000.0, end($w['points'])['total']);
+        $this->assertEquals(5000.0, $w['current']);
+    }
+
+    /* ─────────── B: الحسابات المحذوفة ─────────── */
+
+    public function test_deleted_accounts_are_excluded_from_chart(): void
+    {
+        $this->cash->update(['balance' => 3000]);
+
+        $dead = Account::factory()->create([
+            'user_id' => $this->user->id,
+            'name' => 'مهجور',
+            'balance' => 7000,
+        ]);
+        $dead->delete();
+
+        $w = $this->flow('2026-06-01', '2026-06-30');
+
+        $this->assertEquals(3000.0, $w['current']);
+
+        $keys = array_column($w['lines'], 'key');
+        $this->assertNotContains('acc_' . $dead->id, $keys);
+        $this->assertContains('acc_' . $this->cash->id, $keys);
+    }
+
+    /* ─────────── التحويلات والرسوم ─────────── */
+
+    public function test_transfers_move_wealth_between_accounts_and_fee_drains_it(): void
+    {
+        // نقد 6000 (افتتاحي)؛ تحويل 2000 برسوم 10 من النقد إلى البنك في منتصف الفترة
+        $this->cash->update(['balance' => 6000]);
+        $this->bank->update(['balance' => 0]);
+
+        Transfer::create([
+            'user_id' => $this->user->id,
+            'from_account_id' => $this->cash->id,
+            'to_account_id' => $this->bank->id,
+            'amount' => 2000,
+            'fee' => 10,
+            'currency' => 'MAD',
+            'transfer_date' => '2026-06-15 12:00',
+            'description' => 'تحويل شاهد',
+        ]);
+        $this->cash->update(['balance' => 3990]);
+        $this->bank->update(['balance' => 2000]);
+
+        $w = $this->flow('2026-06-01', '2026-06-30');
+
+        $last = end($w['points']);
+
+        $this->assertEquals(3990.0, $last['acc_' . $this->cash->id]);
+        $this->assertEquals(2000.0, $last['acc_' . $this->bank->id]);
+        // الرسوم وحدها تنقص الثروة (التحويل بين حساباتي محايد)
+        $this->assertEquals(5990.0, $last['total']);
+        $this->assertEquals(5990.0, $w['current']);
+    }
+
+    public function test_transfer_on_first_day_is_not_skipped(): void
+    {
+        $this->cash->update(['balance' => 6000]);
+        $this->bank->update(['balance' => 0]);
+
+        Transfer::create([
+            'user_id' => $this->user->id,
+            'from_account_id' => $this->cash->id,
+            'to_account_id' => $this->bank->id,
+            'amount' => 1500,
+            'fee' => 0,
+            'currency' => 'MAD',
+            'transfer_date' => '2026-06-01 08:00',
+            'description' => 'تحويل أول يوم',
+        ]);
+        $this->cash->update(['balance' => 4500]);
+        $this->bank->update(['balance' => 1500]);
+
+        $w = $this->flow('2026-06-01', '2026-06-30');
+        $last = end($w['points']);
+
+        // قبل الإصلاح: تحويلات أول يوم تقفز → البنك يبقى 0 في الخط كله
+        $this->assertEquals(1500.0, $last['acc_' . $this->bank->id]);
+        $this->assertEquals(4500.0, $last['acc_' . $this->cash->id]);
+        $this->assertEquals(6000.0, $last['total']);
+    }
+
+    /* ─────────── اشتقاق الرصيد الابتدائي ─────────── */
+
+    public function test_initial_balance_is_derived_from_history_before_period(): void
+    {
+        // معاملات تاريخية قبل الفترة + رصيد حالي مطابق → الخط يبدأ من الصفر التاريخي
+        $this->tx($this->cash, 'income', 4000, '2026-05-10 09:00');
+        $this->tx($this->cash, 'expense', 1000, '2026-05-20 10:00');
+        $this->cash->update(['balance' => 3000]);
+
+        $w = $this->flow('2026-06-01', '2026-06-30');
+
+        $this->assertEquals(3000.0, $w['start']);
+        $this->assertEquals(3000.0, end($w['points'])['total']);
+        $this->assertEquals(3000.0, $w['current']);
+    }
+}
