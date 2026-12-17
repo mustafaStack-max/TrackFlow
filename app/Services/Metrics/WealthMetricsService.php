@@ -28,7 +28,11 @@ class WealthMetricsService
         }
 
         $start = $since->copy()->startOfDay();
-        $end = $until->copy()->endOfDay();
+        /* ★ نهاية النافذة المطلوبة من المستخدم — تُحفظ منفصلة عن نهاية
+           الرسم الممتدة أدناه: المرساة والنمو يُقاسان على نافذة المستخدم
+           نفسها لا على أيام التمديد المستقبلية. */
+        $reqEnd = $until->copy()->endOfDay();
+        $end = $reqEnd;
 
         /* ★ FIX (تقرير «خط النقد −292.86 بينما الرصيد الحقيقي +89.14»):
            الحركات المؤرخة مستقبلًا (توليد الأوامر الدورية، إدخال يدوي بتاريخ
@@ -132,19 +136,13 @@ class WealthMetricsService
             return $point;
         };
 
-        /* ★ BUG-A (أصل تقرير المستخدم): كانت الحلقة تبدأ addDay() فتتسرب معاملات
-           وتحويلات أول يوم في الفترة من خط الثروة كليًا — راتب أول الشهر يختفي
-           فيتولّد «نمو» سالب زائف وأرقام ناقصة وخط نقد مسطح.
-           أول نقطة الآن تُبث بعد دمج حركات أول يوم، والحلقة تستمر من الغد. */
+        /* ★ BUG-A (أصل تقرير المستخدم): أول نقطة تُبث بعد دمج حركات أول يوم
+           في الفترة (راتب أول الشهر لا يختفي) — الرصيد الابتتائي الزمني يبقى
+           داخل $running لاشتقاق الخط، والمرساة تُحسب أسفل من الرصيد الحي. */
         $points = [];
 
         $firstDayKey = $start->format('Y-m-d');
         $dayNets = $byDay[$firstDayKey] ?? [];
-        $lastEmitted = $firstDayKey;
-
-        /* المرساة: ثروة ما قبل أي حركة داخل الفترة — منها يُقاس النمو الكامل */
-        $opening = $makePoint($firstDayKey);
-
         if ($dayNets) {
             foreach ($dayNets as $accId => $net) {
                 if (isset($running[$accId])) {
@@ -155,6 +153,7 @@ class WealthMetricsService
 
         $points[] = $makePoint($firstDayKey);
 
+        $movedAfterFirstDay = false;
         $cursor = $start->copy()->addDay();
 
         while ($cursor->lte($end)) {
@@ -169,14 +168,17 @@ class WealthMetricsService
                     }
                 }
                 $points[] = $makePoint($key);
-                $lastEmitted = $key;
+                $movedAfterFirstDay = true;
             }
 
             $cursor->addDay();
         }
 
-        
-        if ($lastEmitted !== $end->format('Y-m-d')) {
+        /* نقطة نهاية النافذة تُبث فقط عند خط مستقر (لا حركات بعد اليوم الأول):
+           ترسم الخط المسطح عبر كامل النافذة بدل نقطة يتيمة، ولا تكرر نقطة
+           زائدة بعد آخر يوم حركة — التكرار كان يضخّم سلسلة النقاط ويربك
+           عدّها وعرض المبيان (شاهد: نقطة ثالثة بعد آخر حركة). */
+        if (! $movedAfterFirstDay && $end->format('Y-m-d') !== $firstDayKey) {
             $points[] = $makePoint($end->format('Y-m-d'));
         }
 
@@ -192,13 +194,33 @@ class WealthMetricsService
 
         $currentWealth = (float) $user->accounts()->sum('balance');
 
+        /* ★ المرساة الحية (BUG-C + تقرير «خط −292.86 بينما الرصيد الحقيقي +89.14»):
+           المرساة الزمنية (ثروة ما قبل حركات الفترة) تشوّهها الحركات المؤرخة
+           مستقبلًا — أثرها مُطبّق على balance فور الإنشاء فيصير «ما قبل الفترة»
+           أعلى من رصيدك الحقيقي بمقدارها، فيُعرض نمو سالب زائف (−81% مثلاً)
+           رغم أن الفترة نفسها لم تشهد أي حركة.
+           المرساة الصحيحة: الرصيد الحي − صافي حركات النافذة المطلوبة نفسها
+           (معاملات + تحويلات، الحسابات النشطة فقط، ودون أيام التمديد
+           المستقبلية) → النمو = أثر حركات الفترة الفعلي على ثروتك. */
+        $reqEndKey = $reqEnd->format('Y-m-d');
+        $inWindowNet = 0.0;
+        foreach ($byDay as $dayKey => $perAccount) {
+            if ($dayKey > $reqEndKey) {
+                continue; // أيام التمديد المستقبلية خارج نافذة المستخدم
+            }
+
+            foreach ($perAccount as $accId => $net) {
+                if (isset($running[$accId])) {
+                    $inWindowNet += $net;
+                }
+            }
+        }
+
         return [
             'lines' => $lines,
             'points' => $points,
             'current' => round($currentWealth, 2),
-            /* ★ المرجع الحقيقي: ثروة ما قبل أي حركة داخل الفترة (BUG-C) —
-               النمو في الواجهة = current_total − start يشمل حركات أول يوم أيضًا */
-            'start' => $opening['total'],
+            'start' => round($currentWealth - $inWindowNet, 2),
         ];
     }
 
