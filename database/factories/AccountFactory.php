@@ -25,7 +25,10 @@ class AccountFactory extends Factory
             'uuid' => Str::uuid() ,
             'name' => fake()->randomElement(['Main Bank Account', 'Cash Wallet', 'Credit Card', 'Savings Account']),
             'type' => fake()->randomElement(['bank', 'cash', 'card', 'savings' , "other"]),
-            'balance' => fake()->randomFloat(2, 500, 15000),
+            /* ★ حتمي (سابقة BudgetFactory في 00a3f63): الرصيد العشوائي 500–15000
+               جعل الاختبارات متقلبة — مصروف 2500 مع رصيدٍ أقل يُرفض بـ«الرصيد
+               غير كافٍ» فتفشل موافقة الاستحقاق عشوائيًا (~14% من التشغيلات). */
+            'balance' => 10000.00,
             'currency' => 'MAD',
             'color_hex' => fake()->hexColor(),
             'is_active' => true,
