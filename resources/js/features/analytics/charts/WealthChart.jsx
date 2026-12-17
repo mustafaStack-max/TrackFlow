@@ -71,8 +71,13 @@ export default function WealthChart({ data = null, granularity = 'day' }) {
     /* ★ BUG-C: «بداية العرض» كانت أول نقطة مُجمَّعة — عند التجميع الشهري/الأسبوعي
        تبتلع أول مجموعة حركات اليوم الأول (راتب أول الشهر!) فتُقاس النسبة من
        نهاية الشهر الأول → نسبة سالبة زائفة. المرجع الصحيح: بداية الفترة الحقيقية
-       (ثروة ما قبل حركات أول يوم) التي ترسلها الخدمة في data.start. */
-    const anchor = Number(data?.start ?? points[0].total) || points[0].total;
+       (ثروة ما قبل حركات أول يوم) التي ترسلها الخدمة في data.start.
+       ★ ولا نستخدم `|| points[0].total` هنا: القيمة 0 مرساة صحيحة تمامًا
+       (حساب جديد بدأ من الصفر) لكنها falsy في JS — كانت تُستبدل بأول نقطة
+       فيُلغى نمو الشهر الأول كليًا. */
+    const anchor = data?.start !== undefined && data?.start !== null
+      ? Number(data.start)
+      : points[0].total;
     const abs = Math.round((last.total - anchor) * 100) / 100;
     const pct = anchor !== 0 ? Math.round((abs / Math.abs(anchor)) * 1000) / 10 : null;
 
