@@ -30,6 +30,29 @@ class WealthMetricsService
         $start = $since->copy()->startOfDay();
         $end = $until->copy()->endOfDay();
 
+        /* ★ FIX (تقرير «خط النقد −292.86 بينما الرصيد الحقيقي +89.14»):
+           الحركات المؤرخة مستقبلًا (توليد الأوامر الدورية، إدخال يدوي بتاريخ
+           لاحق...) أثرها مُطبّق على balance فور الإنشاء، فإذا انتهت نافذة الرسم
+           قبل تاريخها انتهى الخط دون قيمتها → آخر نقطة أدنى من الرصيد الحقيقي
+           بمقدارها: خط نقد «سالب» مستحيل ونمو/نسب سالبة زائفة.
+           نمدّ النافذة إلى تاريخ آخر حركة فتتطابق النقطة الأخيرة مع Σ balance. */
+        $latestTx = $user->transactions()->max('transaction_date');
+        $latestTransfer = DB::table('transfers')
+            ->where('user_id', $user->id)
+            ->whereNull('deleted_at')
+            ->max('transfer_date');
+
+        foreach ([$latestTx, $latestTransfer] as $latest) {
+            if ($latest === null) {
+                continue;
+            }
+
+            $latestAt = Carbon::parse($latest);
+            if ($latestAt->gt($end)) {
+                $end = $latestAt->copy()->endOfDay();
+            }
+        }
+
    
         $allNet = $user->transactions()
             ->selectRaw("

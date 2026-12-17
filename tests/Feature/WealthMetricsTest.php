@@ -19,6 +19,9 @@ use Tests\TestCase;
  *    → «نمو» سالب زائف وأرقام ناقصة وخط نقد مسطح).
  * B) الحسابات المحذوفة كانت تُعرض في الخط بينما «current» = النشطة فقط.
  * C) «start» المُرسلة للواجهة كانت ثروة ما قبل حركات أول يوم — لا ثروة أول نقطة.
+ * D) الحركات المؤرخة مستقبلًا (أثرها على balance مُطبّق فور الإنشاء) كانت
+ *    خارج نافذة الرسم → الخط ينتهي دونها: «خط نقد سالب» مستحيل ونمو زائف
+ *    (تقرير المستخدم: خط النقد −292.86 بينما رصيده الحقيقي +89.14).
  */
 class WealthMetricsTest extends TestCase
 {
@@ -212,6 +215,57 @@ class WealthMetricsTest extends TestCase
     }
 
     /* ─────────── اشتقاق الرصيد الابتدائي ─────────── */
+
+    public function test_future_dated_movements_close_the_line_at_real_balance(): void
+    {
+        /* إعادة إنتاج تقرير المستخدم حرفيًا:
+           رصيد النقد الفعلي +89.14 لكن الخط كان −292.86 (سالب زائف)
+           لأن حركة مستقبلية (382.00) أثرها على balance مُطبّق فورًا
+           بينما نافذة الرسم تنتهي عند «اليوم» فتستبعدها. */
+        $this->cash->update(['balance' => 89.14]);
+
+        // حركة مؤرخة مستقبلًا (بعد نهاية الفترة) أثرها مُطبّق على الرصيد
+        $this->tx($this->cash, 'expense', 382.00, '2026-07-15 09:00');
+
+        $w = $this->flow('2026-06-01', '2026-06-30');
+        $last = end($w['points']);
+
+        // النافذة تُمدّ إلى آخر حركة → آخر نقطة = الرصيد الحي (لا −292.86)
+        $this->assertEquals(89.14, $last['acc_' . $this->cash->id]);
+        $this->assertEquals(89.14, $last['total']);
+        $this->assertEquals(89.14, $w['current']);
+
+        // المرساة لم تتأثر بالمستقبلي: نمو الفترة يُقاس من ثروة بدايتها
+        $this->assertEquals(89.14, $w['start']);
+    }
+
+    public function test_future_dated_transfer_closes_the_line_at_real_balance(): void
+    {
+        $this->cash->update(['balance' => 3990.0]);
+        $this->bank->update(['balance' => 2000.0]);
+
+        // تحويل مستقبلي أثره مُطبّق على الرصيدين فور الإنشاء
+        Transfer::create([
+            'user_id' => $this->user->id,
+            'from_account_id' => $this->cash->id,
+            'to_account_id' => $this->bank->id,
+            'amount' => 500,
+            'fee' => 10,
+            'currency' => 'MAD',
+            'transfer_date' => '2026-07-20 10:00',
+            'description' => 'تحويل مستقبلي',
+        ]);
+        $this->cash->update(['balance' => 3480.0]);
+        $this->bank->update(['balance' => 2500.0]);
+
+        $w = $this->flow('2026-06-01', '2026-06-30');
+        $last = end($w['points']);
+
+        $this->assertEquals(3480.0, $last['acc_' . $this->cash->id]);
+        $this->assertEquals(2500.0, $last['acc_' . $this->bank->id]);
+        $this->assertEquals(5980.0, $last['total']);
+        $this->assertEquals(5980.0, $w['current']);
+    }
 
     public function test_initial_balance_is_derived_from_history_before_period(): void
     {
