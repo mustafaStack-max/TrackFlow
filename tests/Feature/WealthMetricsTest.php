@@ -280,4 +280,52 @@ class WealthMetricsTest extends TestCase
         $this->assertEquals(3000.0, end($w['points'])['total']);
         $this->assertEquals(3000.0, $w['current']);
     }
+
+    /* ─────────── انزياح التاريخ الكامل (الإصلاح الجذري) ─────────── */
+
+    public function test_full_date_shift_cannot_break_the_line(): void
+    {
+        /* سيناريو الإصلاح العكسي: آخر حركة قديمة (2026-05-15) لكن رصيد الحساب
+           الحالي 89.14 — أي انزياح 382 بين الرصيد الحي وسجل الحركات
+           (تعديل يدوي، استيراد، نسخة قديمة...). البناء الأمامي القديم كان
+           يشتق رصيدًا ابتدائيًا سالبًا فيرسم الخط تحت الصفر كله. */
+        $this->tx($this->cash, 'income', 500, '2026-05-15 09:00');
+        $this->cash->update(['balance' => 89.14]);
+
+        $w = $this->flow('2026-06-01', '2026-06-30');
+
+        // لا حركات داخل النافذة: خط مستقر على الرصيد الحي — لا سالب زائف
+        $this->assertEquals(89.14, $w['start']);
+        $this->assertEquals(89.14, end($w['points'])['total']);
+        $this->assertEquals(89.14, $w['current']);
+        $this->assertEquals(89.14, end($w['points'])['acc_' . $this->cash->id]);
+    }
+
+    public function test_multiple_later_movements_keep_line_consistent_with_live_balance(): void
+    {
+        /* حركات متعددة بعد نهاية النافذة (مستقبلية/متأخرة) أثرها على الرصيد
+           مطبّق: الخط داخل النافذة يظل صادقًا تاريخيًا ويغلق خارجها عند
+           الرصيد الحي — البناء العكسي يضمن التطابق بالبنية لا بالصدفة. */
+        $this->tx($this->cash, 'income', 1000, '2026-06-05 09:00');
+        $this->tx($this->cash, 'expense', 382, '2026-07-15 10:00');
+        $this->tx($this->cash, 'expense', 118, '2026-07-20 11:00');
+        $this->cash->update(['balance' => 500.0]);
+
+        $w = $this->flow('2026-06-01', '2026-06-30');
+        $points = $w['points'];
+        $last = end($points);
+
+        // داخل النافذة: الراتب 1000 على الرصيد الافتتاحي 0
+        $this->assertEquals(1000.0, $points[0]['total']);
+        // النافذة تُمد للحركتين اللاحقتين → آخر نقطة = الرصيد الحي بالضرورة
+        $this->assertEquals(500.0, $last['total']);
+        $this->assertEquals(500.0, $w['current']);
+
+        /* المرساة = ثروة ما قبل أول حركة داخل نافذة المستخدم (0):
+           نمو «الفترة المعروضة» على الواجهة يقاس من الرصيد الحي إلى المرساة
+           (تحسباته تجمع الحركات اللاحقة أيضًا لأنها ضمن نطاق الرسم الممتد)،
+           أما المرساة نفسها فلا تتأثر باللاحق — هذا عقد الإصلاح. */
+        $this->assertEquals(0.0, $w['start']);
+        $this->assertCount(3, $points);
+    }
 }

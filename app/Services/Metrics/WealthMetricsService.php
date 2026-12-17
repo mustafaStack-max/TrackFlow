@@ -28,18 +28,25 @@ class WealthMetricsService
         }
 
         $start = $since->copy()->startOfDay();
-        /* ★ نهاية النافذة المطلوبة من المستخدم — تُحفظ منفصلة عن نهاية
-           الرسم الممتدة أدناه: المرساة والنمو يُقاسان على نافذة المستخدم
-           نفسها لا على أيام التمديد المستقبلية. */
         $reqEnd = $until->copy()->endOfDay();
+
+        /* ★ البناء العكسي (الإصلاح الجذري لكل تقارير «خط نقد سالب» المتكررة):
+           النقطة الأخيرة = مجموع أرصدة الحسابات النشطة الحية، مهما انزياح تاريخ
+           أو طُبِّق رصيد خارج سجل المعاملات (استيراد، تعديل يدوي، حركة مؤرخة
+           مستقبلًا أثرها مُطبّق فورًا...). البناء الأمامي السابق اشتقّ رصيدًا
+           ابتدائيًا من «رصيد − تاريخ الحركات» فكان أي انزياح يفسد الخط كله
+           ويولّد قيمًا مستحيلة (تقرير: خط −292.86 بينما الرصيد الحقيقي +89.14).
+
+           الخطة: نجمع أثر الحركات (معاملات + تحويلات) يوميًا لكل حساب، ثم نمشي
+           من الرصيد الحي إلى الخلف ناقصين أثر الأيام اللاحقة؛ نقطتنا الأخيرة
+           تطابق الرصيد الحي بالضرورة — لا قيم سالبة زائفة بعد الآن. */
+        $dayExpr = $this->metrics->dayExpression();
+
         $end = $reqEnd;
 
-        /* ★ FIX (تقرير «خط النقد −292.86 بينما الرصيد الحقيقي +89.14»):
-           الحركات المؤرخة مستقبلًا (توليد الأوامر الدورية، إدخال يدوي بتاريخ
-           لاحق...) أثرها مُطبّق على balance فور الإنشاء، فإذا انتهت نافذة الرسم
-           قبل تاريخها انتهى الخط دون قيمتها → آخر نقطة أدنى من الرصيد الحقيقي
-           بمقدارها: خط نقد «سالب» مستحيل ونمو/نسب سالبة زائفة.
-           نمدّ النافذة إلى تاريخ آخر حركة فتتطابق النقطة الأخيرة مع Σ balance. */
+        /* ★ نافذة الرسم تشمل أيام حركات مؤرخة بعد نهاية نافذة المستخدم
+           (أثرها على الرصيد مطبّق فورًا): نرسمها كي يُغلق الخط على الرصيد
+           الحي، لكن المرساة تبقى على نافذة المستخدم نفسها (انظر أسفل). */
         $latestTx = $user->transactions()->max('transaction_date');
         $latestTransfer = DB::table('transfers')
             ->where('user_id', $user->id)
@@ -57,50 +64,9 @@ class WealthMetricsService
             }
         }
 
-   
-        $allNet = $user->transactions()
-            ->selectRaw("
-                account_id,
-                COALESCE(SUM(CASE WHEN type = 'income' THEN amount ELSE -amount END), 0) as net
-            ")
-            ->groupBy('account_id')
-            ->pluck('net', 'account_id');
+        $byDay = [];
 
-        /* ★ التحويلات تحرّك الأرصدة دون أي سجل معاملات — يجب احتسابها هنا
-           وإلا اشتُقّ الرصيد الابتدائي خطأً (يظن أن الفرق كله دخل/مصروف قديم)
-           وفسدت خطوط الثروة لكل الحسابات. أثرها: المصدر −(amount+fee)، المستقبِل +amount */
-        $allTransferNet = $this->transferNetByAccount($user);
-
-        $initials = [];
-        foreach ($accounts as $a) {
-            $initialBalance = $a->initial_balance ?? ((float) $a->balance
-                - (float) ($allNet[$a->id] ?? 0)
-                - (float) ($allTransferNet[$a->id] ?? 0));
-            $initials[$a->id] = (float) $initialBalance;
-        }
-
- 
-        $preNet = $user->transactions()
-            ->where('transaction_date', '<', $start)
-            ->selectRaw("
-                account_id,
-                COALESCE(SUM(CASE WHEN type = 'income' THEN amount ELSE -amount END), 0) as net
-            ")
-            ->groupBy('account_id')
-            ->pluck('net', 'account_id');
-
-        $preTransferNet = $this->transferNetByAccount($user, $start);
-
-        $running = [];
-        foreach ($accounts as $a) {
-            $running[$a->id] = $initials[$a->id]
-                + (float) ($preNet[$a->id] ?? 0)
-                + (float) ($preTransferNet[$a->id] ?? 0);
-        }
-
-    
-        $dayExpr = $this->metrics->dayExpression();
-
+        /* ★ معاملات داخل [start, end] مجمعة يوميًا لكل حساب */
         $rows = $user->transactions()
             ->whereBetween('transaction_date', [$start, $end])
             ->selectRaw("
@@ -111,12 +77,13 @@ class WealthMetricsService
             ->groupBy(DB::raw($dayExpr), 'account_id')
             ->get();
 
-        $byDay = [];
         foreach ($rows as $r) {
             $byDay[$r->day][(int) $r->account_id] = (float) $r->net;
         }
 
-        /* ★ تحويلات داخل الفترة مجمعة يوميًا — تُدمج مع byDay أسفل مثل المعاملات */
+        /* ★ تحويلات داخل الفترة مجمعة يوميًا — تُدمج مع byDay مثل المعاملات.
+           التحويلات تحرّك الأرصدة دون سجل معاملات؛ إغفالها كان يفسد الاشتقاق
+           لكل الحسابات. أثرها: المصدر −(amount+fee)، المستقبِل +amount. */
         $transferByDay = $this->transferNetByDay($user, $start, $end);
         foreach ($transferByDay as $day => $perAccount) {
             foreach ($perAccount as $accId => $net) {
@@ -124,65 +91,82 @@ class WealthMetricsService
             }
         }
 
+        ksort($byDay);
 
-        $makePoint = function (string $date) use (&$running, $accounts) {
+        /* ★ البناء العكسي — القلب الجديد:
+           نجهّز «رصيد بداية كل يوم» بمسح الأيام من الأخير إلى الأول بحيث
+           يبدأ اليوم الأخير من الرصيد الحي (running) ثم نطرح أثر اليوم نفسه
+           للحصول على قيمة اليوم قبل حركاته. النتيجة: قيمة أي يوم = رصيدك
+           الحقيقي ناقص أثر كل ما حدث بعده — التناقض مع balance مستحيل. */
+        $running = [];
+        foreach ($accounts as $a) {
+            $running[$a->id] = (float) $a->balance;
+        }
+
+        $dayOpening = []; // [Y-m-d][account_id] => رصيد لحظة افتتاح اليوم (قبل حركاته)
+
+        $dayKeys = array_keys($byDay);
+        for ($i = count($dayKeys) - 1; $i >= 0; $i--) {
+            $dayKey = $dayKeys[$i];
+
+            /* نطرح أثر اليوم أولًا: ما يتبقى = الرصيد قبل حركاته = إغلاق اليوم
+               السابق (لآخر يوم: الرصيد الحي − أثره). الترتيب معكوس هنا بالضبط. */
+            foreach ($byDay[$dayKey] as $accId => $net) {
+                if (isset($running[$accId])) {
+                    $running[$accId] -= $net;
+                }
+            }
+
+            $dayOpening[$dayKey] = $running;
+        }
+
+        $makePointFrom = function (array $balances, string $date) use ($accounts) {
             $point = ['date' => $date];
             $total = 0.0;
             foreach ($accounts as $a) {
-                $point['acc_' . $a->id] = round($running[$a->id], 2);
-                $total += $running[$a->id];
+                $v = round($balances[$a->id] ?? 0.0, 2);
+                $point['acc_' . $a->id] = $v;
+                $total += $v;
             }
             $point['total'] = round($total, 2);
             return $point;
         };
 
-        /* ★ BUG-A (أصل تقرير المستخدم): أول نقطة تُبث بعد دمج حركات أول يوم
-           في الفترة (راتب أول الشهر لا يختفي) — الرصيد الابتتائي الزمني يبقى
-           داخل $running لاشتقاق الخط، والمرساة تُحسب أسفل من الرصيد الحي. */
+        /* إصدار النقاط: لكل يوم ذي حركات نُصدر نقطة بقيمة «الرصيد بعد حركات
+           اليوم» (opening + net) — هذه قيمة نهاية اليوم الصادقة تاريخيًا.
+           أول يوم في نافذة المستخدم يُصدر أيضًا نقطة افتتاحه (start anchor)
+           إن كان له حركات، ليرى المستخدم خط البداية. */
         $points = [];
-
         $firstDayKey = $start->format('Y-m-d');
-        $dayNets = $byDay[$firstDayKey] ?? [];
-        if ($dayNets) {
-            foreach ($dayNets as $accId => $net) {
-                if (isset($running[$accId])) {
-                    $running[$accId] += $net;
+
+        foreach ($byDay as $dayKey => $perAccount) {
+            $after = $dayOpening[$dayKey];
+            foreach ($perAccount as $accId => $net) {
+                if (isset($after[$accId])) {
+                    $after[$accId] += $net;
                 }
             }
+
+            $points[] = $makePointFrom($after, $dayKey);
         }
 
-        $points[] = $makePoint($firstDayKey);
-
-        $movedAfterFirstDay = false;
-        $cursor = $start->copy()->addDay();
-
-        while ($cursor->lte($end)) {
-            $key = $cursor->format('Y-m-d');
-            $dayNets = $byDay[$key] ?? [];
-
-
-            if ($dayNets) {
-                foreach ($dayNets as $accId => $net) {
-                    if (isset($running[$accId])) {
-                        $running[$accId] += $net;
-                    }
-                }
-                $points[] = $makePoint($key);
-                $movedAfterFirstDay = true;
+        /* ★ خط مستقر (لا حركات إطلاقًا في النافذة): نقطتان — أول وآخر يوم —
+           حتى لا يُرسم الخط كنقطة يتيمة، وكلاهما من الرصيد الحي مباشرة. */
+        if (count($points) === 0 && $end->format('Y-m-d') !== $firstDayKey) {
+            $flat = [];
+            foreach ($accounts as $a) {
+                $flat[$a->id] = (float) $a->balance;
             }
-
-            $cursor->addDay();
+            $points[] = $makePointFrom($flat, $firstDayKey);
+            $points[] = $makePointFrom($flat, $end->format('Y-m-d'));
+        } elseif (count($points) === 0) {
+            $flat = [];
+            foreach ($accounts as $a) {
+                $flat[$a->id] = (float) $a->balance;
+            }
+            $points[] = $makePointFrom($flat, $firstDayKey);
         }
 
-        /* نقطة نهاية النافذة تُبث فقط عند خط مستقر (لا حركات بعد اليوم الأول):
-           ترسم الخط المسطح عبر كامل النافذة بدل نقطة يتيمة، ولا تكرر نقطة
-           زائدة بعد آخر يوم حركة — التكرار كان يضخّم سلسلة النقاط ويربك
-           عدّها وعرض المبيان (شاهد: نقطة ثالثة بعد آخر حركة). */
-        if (! $movedAfterFirstDay && $end->format('Y-m-d') !== $firstDayKey) {
-            $points[] = $makePoint($end->format('Y-m-d'));
-        }
-
-       
         $lines = $accounts->map(fn ($a) => [
             'key' => 'acc_' . $a->id,
             'name' => $a->name,
@@ -191,36 +175,36 @@ class WealthMetricsService
 
         $lines[] = ['key' => 'total', 'name' => 'الثروة الإجمالية', 'color' => '#ffc107'];
 
+        $currentWealth = 0.0;
+        foreach ($accounts as $a) {
+            $currentWealth += (float) $a->balance;
+        }
 
-        $currentWealth = (float) $user->accounts()->sum('balance');
-
-        /* ★ المرساة الحية (BUG-C + تقرير «خط −292.86 بينما الرصيد الحقيقي +89.14»):
-           المرساة الزمنية (ثروة ما قبل حركات الفترة) تشوّهها الحركات المؤرخة
-           مستقبلًا — أثرها مُطبّق على balance فور الإنشاء فيصير «ما قبل الفترة»
-           أعلى من رصيدك الحقيقي بمقدارها، فيُعرض نمو سالب زائف (−81% مثلاً)
-           رغم أن الفترة نفسها لم تشهد أي حركة.
-           المرساة الصحيحة: الرصيد الحي − صافي حركات النافذة المطلوبة نفسها
-           (معاملات + تحويلات، الحسابات النشطة فقط، ودون أيام التمديد
-           المستقبلية) → النمو = أثر حركات الفترة الفعلي على ثروتك. */
+        /* ★ المرساة (نمو الفترة) = ثروة بداية نافذة المستخدم نفسها:
+           - أول يوم ذي حركات داخل نافذة المستخدم → رصيد افتتاحه من البناء
+             العكسي: ثروة ما قبل أول حركة في الفترة — صادقة تاريخيًا ولا
+             تتأثر بالحركات المؤرخة بعد النافذة (أثرها على الرصيد الحي
+             مطبّق لكنها خارج النمو — عقد إصلاح تقرير «−81% زائف»).
+           - لا حركات داخل النافذة → المرساة = الرصيد الحي: نمو الفترة = 0.
+           الصيغة القديمة (الرصيد الحي − صافي النافذة) كانت تتسرب إليها
+           آثار الحركات اللاحقة فيولد مرساة سالبة زائفة (−500 والثروة
+           الحقيقية عند البداية كانت 0). */
         $reqEndKey = $reqEnd->format('Y-m-d');
-        $inWindowNet = 0.0;
-        foreach ($byDay as $dayKey => $perAccount) {
+        $anchorTotal = $currentWealth;
+        foreach ($byDay as $dayKey => $unused) {
             if ($dayKey > $reqEndKey) {
-                continue; // أيام التمديد المستقبلية خارج نافذة المستخدم
+                break; // byDay مرتبة زمنيًا — أول مفتاح = أقدم يوم
             }
 
-            foreach ($perAccount as $accId => $net) {
-                if (isset($running[$accId])) {
-                    $inWindowNet += $net;
-                }
-            }
+            $anchorTotal = array_sum($dayOpening[$dayKey]);
+            break; // أول يوم ذي حركات داخل النافذة فقط
         }
 
         return [
             'lines' => $lines,
             'points' => $points,
             'current' => round($currentWealth, 2),
-            'start' => round($currentWealth - $inWindowNet, 2),
+            'start' => round($anchorTotal, 2),
         ];
     }
 
@@ -229,34 +213,8 @@ class WealthMetricsService
        حتى تبقى خطوط الثروة صحيحة لكل حساب. الجمع في PHP (بيانات صغيرة). */
 
     /**
-     * صافي أثر التحويلات لكل حساب — كل التواريخ أو قبل تاريخ معين.
-     * أثر كل تحويل: المصدر −(amount+fee)، المستقبِل +amount.
-     */
-    protected function transferNetByAccount(User $user, ?Carbon $before = null): array
-    {
-        $q = DB::table('transfers')
-            ->where('user_id', $user->id)
-            ->whereNull('deleted_at');
-
-        if ($before) {
-            $q->where('transfer_date', '<', $before);
-        }
-
-        $net = [];
-        foreach ($q->get(['from_account_id', 'to_account_id', 'amount', 'fee']) as $t) {
-            $from = (int) $t->from_account_id;
-            $to = (int) $t->to_account_id;
-            $out = (float) $t->amount + (float) $t->fee;
-
-            $net[$from] = ($net[$from] ?? 0) - $out;
-            $net[$to] = ($net[$to] ?? 0) + (float) $t->amount;
-        }
-
-        return $net;
-    }
-
-    /**
-     * صافي أثر التحويلات داخل الفترة مجمّعًا يوميًا: [Y-m-d][account_id] => net.
+     * صافي أثر التحويلات لكل حساب داخل نافذة، مجمعًا يوميًا:
+     * [Y-m-d][account_id] => net. المصدر −(amount+fee)، المستقبِل +amount.
      */
     protected function transferNetByDay(User $user, Carbon $start, Carbon $end): array
     {
