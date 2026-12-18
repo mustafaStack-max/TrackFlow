@@ -60,13 +60,13 @@ export default function FlowChartBody({
   averages = { income: 0, expense: 0 },
   budgetCeiling = 0,
   onToggleSeries,
-  onDrill, /* نقرة نقطة يوم → اللوحة الجانبية */
+  onDrill, /* نقرة فترة مجمعة → اللوحة الجانبية */
   effectiveGranularity, /* الدقة الفعلية للتجميع (auto تُحل في الأعلى) */
 }) {
   const visible = prefs.visibleSeries || {};
   const curve = prefs.curveType || 'monotone';
   const dots = prefs.showDots ? { r: 2 } : false;
-  /* دقة التجميع الفعلية — تُمرر مع النقر لتحديد نطاق النزول */
+  /* دقة التجميع الفعلية — تحدد هل النقرة يوم أو أسبوع أو شهر */
   const granularity = effectiveGranularity || prefs.granularity || 'day';
 
   /* دمج مفاتيح التوقعات بحيث تبدأ من آخر نقطة فعلية */
@@ -85,19 +85,24 @@ export default function FlowChartBody({
     (s) => s.key
   );
 
-  /* ★ نزول التفاصيل: نقر نقطة يفتح معاملات يومها.
-     recharts يمرر activeDot فنستخرج دفعة اليوم من chartData مباشرة. */
-  const handlePointClick = (point) => {
-    const idx = point?.activeIndex ?? point?.index;
-    const datum = chartData[idx];
+  /* ★ نزول التفاصيل — نقرة فترة تفتح معاملاتها.
+     مستوى المخطط onClick يمر عبر middleware في recharts 3.10
+     ويستقبل nextState.activeIndex من إحداثيات النقرة نفسها —
+     (Line نفسه لا يمرر أحداث العناصر، فالنقر على مستوى الرسم
+     هو الطريق الرسمي الموثق في أنواع المكتبة). */
+  const handleChartClick = (nextState) => {
+    if (!onDrill) return;
 
-    if (!datum?.date || !onDrill) return;
+    const idx = nextState?.activeIndex;
+    if (idx == null) return;
+
+    const datum = data[Number(idx)];
+    /* التوقع ليس بيانات حقيقية — لا نزول له */
+    if (!datum?.date || datum.isPrediction) return;
 
     onDrill({
       kind: 'day',
       date: datum.date,
-      /* التوقع ليس بيانات حقيقية — لا نزول له */
-      isPrediction: Boolean(datum.isPrediction),
       /* دقة التجميع تحدد هل النقرة يوم أو أسبوع أو شهر */
       granularity,
     });
@@ -106,7 +111,12 @@ export default function FlowChartBody({
   return (
     <div className="flex flex-col gap-3">
       <ResponsiveContainer width="100%" height={320}>
-        <ComposedChart data={data} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+        <ComposedChart
+          data={data}
+          margin={{ top: 10, right: 10, left: 0, bottom: 0 }}
+          onClick={onDrill ? handleChartClick : undefined}
+          style={onDrill ? { cursor: 'pointer' } : undefined}
+        >
           <CartesianGrid strokeDasharray="3 3" stroke={C.b} vertical={false} />
 
           <XAxis
@@ -126,23 +136,6 @@ export default function FlowChartBody({
           />
 
           <Tooltip content={<FlowTooltip />} cursor={{ stroke: C.bHot }} />
-
-          {/* نقرة النقطة = معاملات اليوم — نقرة الرسم فقط، لا الأدوات */}
-          {onDrill && (
-            <Line
-              type="monotone"
-              dataKey="__drill"
-              stroke="transparent"
-              strokeWidth={8}
-              strokeOpacity={0}
-              dot={false}
-              isAnimationActive={false}
-              legendType="none"
-              onClick={handlePointClick}
-              activeDot={false}
-              style={{ pointerEvents: 'stroke' }}
-            />
-          )}
 
           {prefs.showAverageLines && (
             <ReferenceLine
@@ -201,8 +194,6 @@ export default function FlowChartBody({
             dot={dots}
             hide={visible.income === false}
             isAnimationActive={false}
-            onClick={handlePointClick}
-            cursor="pointer"
           />
 
           <Line
@@ -213,8 +204,6 @@ export default function FlowChartBody({
             dot={dots}
             hide={visible.expense === false}
             isAnimationActive={false}
-            onClick={handlePointClick}
-            cursor="pointer"
           />
 
           <Line
@@ -225,8 +214,6 @@ export default function FlowChartBody({
             dot={dots}
             hide={visible.net === false}
             isAnimationActive={false}
-            onClick={handlePointClick}
-            cursor="pointer"
           />
 
           <Line
@@ -283,10 +270,10 @@ export default function FlowChartBody({
         </ComposedChart>
       </ResponsiveContainer>
 
-          {/* ★ تنبيه صغير: النقر على نقطة يفتح تفاصيلها */}
+          {/* ★ تنبيه صغير: النقر على فترة يفتح تفاصيلها */}
           {onDrill && chartData.length > 0 && (
             <div className={`${F.ar} text-[0.62rem] text-center`} style={{ color: C.t4 }}>
-              انقر أي نقطة في الخط لعرض معاملات يومها
+              انقر أي فترة في المخطط لعرض معاملاتها
             </div>
           )}
 

@@ -200,3 +200,58 @@ test('drillSubtitle: null للميتا لا يكسر — يوم يعرض نصه 
     /* فئة بلا ميتا: لا period_label فلا نص ثانوي */
     assert.equal(drillSubtitle({ kind: DRILL_KINDS.category }, null), '');
 });
+
+/* ── نقرة «حسب الفئة»: فئة + فترة معاً (عمود مكدس) ── */
+
+test('buildDrillQuery: فئة + أسبوع = فئة ونطاق الأسبوع معاً', () => {
+    const q = buildDrillQuery(
+        {
+            kind: DRILL_KINDS.category,
+            categoryId: 7,
+            date: '2026-12-07',
+            granularity: 'week',
+        },
+        { range: 'month' }
+    );
+    assert.equal(q.category, 7);
+    assert.equal(q.type, 'expense');
+    assert.equal(q.from, '2026-12-07');
+    assert.equal(q.to, '2026-12-13');
+    /* نطاق النقرة أضيق — لا توسيع بفترة الرسم */
+    assert.equal(q.range, 'month');
+});
+
+test('buildDrillQuery: فئة بلا فترة = سلوك دونات الفئات كما كان', () => {
+    const q = buildDrillQuery(
+        { kind: DRILL_KINDS.category, categoryId: 'none' },
+        { range: 'month' }
+    );
+    assert.equal(q.category, 'none');
+    assert.equal(q.type, 'expense');
+    assert.equal(q.date, undefined);
+    assert.equal(q.from, undefined);
+});
+
+test('buildTransactionsHref: فئة داخل أسبوع تحمل الفلترين معاً', () => {
+    const href = buildTransactionsHref(
+        {
+            kind: DRILL_KINDS.category,
+            categoryId: 7,
+            date: '2026-12-07',
+            granularity: 'week',
+        },
+        {}
+    );
+    assert.ok(href.includes('category=7'));
+    assert.ok(href.includes('from=2026-12-07'));
+    assert.ok(href.includes('to=2026-12-13'));
+});
+
+test('drillTitle: فئة داخل فترة تظهر الاثنين معاً', () => {
+    assert.equal(
+        drillTitle({ kind: DRILL_KINDS.category, categoryName: 'قهوة', date: '2026-12-07' }),
+        'قهوة — 7 دجن 2026'
+    );
+    assert.equal(drillTitle({ kind: DRILL_KINDS.category, categoryName: 'قهوة' }),
+        'فئة: قهوة');
+});

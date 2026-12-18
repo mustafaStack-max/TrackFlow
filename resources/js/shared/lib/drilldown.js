@@ -46,7 +46,10 @@ export function buildDrillQuery(context, range = {}) {
   const params = {};
   let tightRange = false;
 
-  if (context.kind === DRILL_KINDS.day && context.date) {
+  /* فترة النقرة (يوم/أسبوع/شهر) — نوعا السياق معاً:
+     نقرة فترة في مخطط التدفق، أو نقرة جزء فئة داخل عمود فترة
+     في «الإنفاق حسب الفئة» (الفئة + نطاقها معاً). */
+  if (context.date && (context.kind === DRILL_KINDS.day || context.kind === DRILL_KINDS.category)) {
     const span = groupSpan(context.date, context.granularity);
     if (span) {
       params.from = span.from;
@@ -134,6 +137,13 @@ export function drillTitle(context, fallback = 'تفاصيل') {
       if (context.granularity === 'month') return `معاملات شهر ${arDateLabel(context.date)}`;
       return `معاملات ${arDateLabel(context.date)}`;
     case DRILL_KINDS.category:
+      /* فئة داخل فترة (نقرة عمود «حسب الفئة») — الفترة جزء من العنوان */
+      if (context.date) {
+        if (context.granularity === 'month') {
+          return `${context.categoryName || 'غير مصنف'} — ${arDateLabel(context.date)}`;
+        }
+        return `${context.categoryName || 'غير مصنف'} — ${arDateLabel(context.date)}`;
+      }
       return `فئة: ${context.categoryName || 'غير مصنف'}`;
     case DRILL_KINDS.account:
       return `حساب: ${context.accountName || '—'}`;
@@ -148,6 +158,10 @@ export function drillSubtitle(context, meta = {}) {
     if (context.granularity === 'week') return 'كل حركات هذا الأسبوع';
     if (context.granularity === 'month') return 'كل حركات هذا الشهر';
     return 'كل حركات هذا اليوم — دخلًا ومصروفًا';
+  }
+  /* فئة داخل فترة: نوع الحركة مصروف، والفترة في العنوان */
+  if (context?.kind === DRILL_KINDS.category && context?.date) {
+    return 'مصروف هذه الفئة ضمن الفترة المحددة';
   }
   if (meta?.period_label) return meta.period_label;
   return '';
@@ -183,15 +197,14 @@ export function drillSummaryRows(meta) {
 export function buildTransactionsHref(context, range = {}) {
   const p = new URLSearchParams();
 
-  if (context.kind === DRILL_KINDS.day && context.date) {
-    const span = groupSpan(context.date, context.granularity);
-    if (span) {
-      p.set('from', span.from);
-      p.set('to', span.to);
-    } else {
-      p.set('from', context.date);
-      p.set('to', context.date);
-    }
+  const span = context.date ? groupSpan(context.date, context.granularity) : null;
+
+  if (span) {
+    p.set('from', span.from);
+    p.set('to', span.to);
+  } else if (context.kind === DRILL_KINDS.day && context.date) {
+    p.set('from', context.date);
+    p.set('to', context.date);
   } else if (range.from && range.to) {
     p.set('from', range.from);
     p.set('to', range.to);

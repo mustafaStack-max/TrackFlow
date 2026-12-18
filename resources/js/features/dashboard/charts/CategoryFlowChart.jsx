@@ -44,7 +44,7 @@ function CategoryTooltip({ active, payload, label, series }) {
   );
 }
 
-export default function CategoryFlowChart({ categoryFlow, granularity = 'day' }) {
+export default function CategoryFlowChart({ categoryFlow, granularity = 'day', onDrill }) {
   const categories = categoryFlow?.categories || [];
   const points = categoryFlow?.points || [];
 
@@ -79,6 +79,35 @@ export default function CategoryFlowChart({ categoryFlow, granularity = 'day' })
 
   const handleLegendClick = (key) => {
     setSolo((prev) => soloSelection(prev, key, series.map((s) => s.id)));
+  };
+
+  /* ★ نزول التفاصيل — نقرة جزء فئة داخل عمود فترة تفتح معاملاتها.
+     Bar المكدس يرسل (data, index) عبر useMouseClickItemDispatch؛
+     dataKey يحمل فئة الجزء (cat_<id>) و entry.date فترة النقرة.
+     «أخرى» (OTHER_KEY) تجميع لعدة فئات صغيرة — لا نزول دقيق لها. */
+  const handleBarClick = (entry, _index, context) => {
+    if (!onDrill) return;
+
+    const dataKey = String(context?.dataKey ?? '');
+    if (!dataKey.startsWith('cat_')) return;
+
+    const catId = dataKey.slice(4);
+    if (catId === 'other') return;
+
+    const datum = entry?.payload ?? entry;
+    const cat = series.find((s) => String(s.id) === catId);
+    if (!datum?.date || !cat) return;
+
+    onDrill({
+      kind: 'category',
+      categoryId: cat.id,
+      categoryName: cat.name,
+      categoryColor: cat.color,
+      type: 'expense',
+      /* تاريخ أول يوم في الفترة المجمعة — يشتق نطاقها من الدقة */
+      date: datum.date,
+      granularity,
+    });
   };
 
   const totals = useMemo(() => {
@@ -189,6 +218,8 @@ export default function CategoryFlowChart({ categoryFlow, granularity = 'day' })
                 strokeWidth={1}
                 radius={[4, 4, 0, 0]}
                 maxBarSize={32}
+                cursor={onDrill ? 'pointer' : undefined}
+                onClick={onDrill ? handleBarClick : undefined}
               />
             ))}
           </BarChart>

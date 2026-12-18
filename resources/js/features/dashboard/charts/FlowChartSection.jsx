@@ -58,6 +58,7 @@ function CategoryFlowView({
   onGranularityChange,
   periodLabel,
   onExport,
+  onDrill,
 }) {
   const points = categoryFlow?.points || [];
 
@@ -84,6 +85,7 @@ function CategoryFlowView({
       <CategoryFlowChart
         categoryFlow={categoryFlow}
         granularity={effGranularity}
+        onDrill={onDrill}
       />
     </>
   );
@@ -97,6 +99,7 @@ export default function FlowChartSection({
   customTo = null,
   onRangeChange,
   periodLabel,
+  onDrill,
 }) {
   const [prefs, setPrefs] = useChartPrefs();
   const [view, setView] = useState('flow');
@@ -196,6 +199,8 @@ export default function FlowChartSection({
               averages={averages}
               budgetCeiling={budgetCeiling}
               onToggleSeries={handleToggleSeries}
+              onDrill={onDrill}
+              effectiveGranularity={effectiveGranularity}
             />
           </>
         ) : (
@@ -209,6 +214,7 @@ export default function FlowChartSection({
             onGranularityChange={handleGranularityChange}
             periodLabel={periodLabel}
             onExport={handleExport}
+            onDrill={onDrill}
           />
         )}
       </div>
