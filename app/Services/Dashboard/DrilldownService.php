@@ -43,7 +43,8 @@ class DrilldownService
         $until = $meta['until']->copy()->endOfDay();
 
         /* النقر على يوم واحد يضيّق النطاق إلى ذلك اليوم */
-        if (! empty($filters['date'])) {
+        $dayClicked = ! empty($filters['date']);
+        if ($dayClicked) {
             $day = Carbon::parse($filters['date']);
 
             $since = $day->copy()->startOfDay();
@@ -56,7 +57,13 @@ class DrilldownService
                 'account' => fn ($q) => $q->withTrashed(),
             ])
             ->whereBetween('transaction_date', [$since, $until])
-            ->orderByDesc('transaction_date');
+            /* يوم منقور = قصة اليوم زمنيًا من الصباح؛ نطاق أوسع =
+               الأحدث أولًا، فالـ limit(100) يُبقي الأحدث لا الأقدم */
+            ->when(
+                $dayClicked,
+                fn ($q) => $q->orderBy('transaction_date'),
+                fn ($q) => $q->orderByDesc('transaction_date')
+            );
 
         if (! empty($filters['category'])) {
             /* null فعلية = «غير مصنف» في المخططات؛ نطابقها كما هي */
