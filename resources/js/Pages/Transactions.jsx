@@ -47,7 +47,26 @@ export default function Transactions({ transactions = [], categories = [], accou
     const [deleting, setDeleting] = useState(null);
     const [showMore, setShowMore] = useState(false);
     const [page, setPage] = useState(1);
-    const [filters, setFilters] = useState({ q: '', type: 'all', category: 'all', account: 'all', from: '', to: '' });
+
+    /* ★ فلاتر أولية من الرابط: نزول التفاصيل (Drawer) والروابط الخارجية
+       تصل هنا بـ ?from&to&category&account&type — تُدمج مرة واحدة عند
+       التركيب ثم تعمل الفلاتر يدويًا كالمعتاد. */
+    const [filters, setFilters] = useState(() => {
+        const p = new URLSearchParams(window.location.search);
+        const pick = (k) => {
+            const v = p.get(k);
+            return v && v !== '' && v !== 'all' ? v : null;
+        };
+        return {
+            q: pick('q') || '',
+            type: pick('type') || 'all',
+            /* 'none' = فئة غير المصنف (نفس القيمة الحارسة في drilldown) */
+            category: pick('category') || 'all',
+            account: pick('account') || 'all',
+            from: pick('from') || '',
+            to: pick('to') || '',
+        };
+    });
 
     const setFilter = (k, v) => { setFilters((f) => ({ ...f, [k]: v })); setPage(1); };
     const resetFilters = () => { setFilters({ q: '', type: 'all', category: 'all', account: 'all', from: '', to: '' }); setPage(1); };
@@ -78,7 +97,12 @@ export default function Transactions({ transactions = [], categories = [], accou
     const filtered = useMemo(() => {
         return transactions.filter((t) => {
             if (filters.type !== 'all' && t.type !== filters.type) return false;
-            if (filters.category !== 'all' && String(t.category_id) !== filters.category) return false;
+            if (filters.category !== 'all') {
+                /* 'none' = غير مصنف: category_id فارغ في المعاملة */
+                if (filters.category === 'none') {
+                    if (t.category_id != null) return false;
+                } else if (String(t.category_id) !== filters.category) return false;
+            }
             if (filters.account !== 'all' && String(t.account_id) !== filters.account) return false;
             if (filters.q && !(t.description || '').toLowerCase().includes(filters.q.toLowerCase())) return false;
             const txDate = new Date(t.transaction_date);
@@ -212,6 +236,7 @@ export default function Transactions({ transactions = [], categories = [], accou
                         <select value={filters.category} onChange={(e) => setFilter('category', e.target.value)} className={inputCls} style={inputStyle}>
                             <option value="all">كل الفئات</option>
                             {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                            <option value="none">غير مصنف</option>
                         </select>
                     </div>
                     <div className="min-w-[150px]">
