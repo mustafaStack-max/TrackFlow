@@ -15,7 +15,11 @@ return new class extends Migration
             $table->id();
             $table->uuid('uuid')->unique() ;
             $table->foreignId('user_id')->constrained('users')->cascadeOnDelete() ;
-            $table->foreignId('category_id')->constrained()->cascadeOnDelete() ;
+            /* ★ nullable: «غير مصنف» مفهوم أول-class في التطبيق — DrilldownService
+               يرشّح category_id = null حرفيًا عند طلب 'none'، وكل خدمات التحليلات
+               تعرض «غير مصنف» بديلًا. NOT NULL كان يمنع إنشاء معاملات الدخل
+               بلا فئة (راتب بلا تصنيف) ويفشل 7 اختبارات نزول التفاصيل. */
+            $table->foreignId('category_id')->nullable()->constrained()->cascadeOnDelete() ;
             $table->foreignId('account_id')->constrained()->cascadeOnDelete() ;
 
             $table->enum('type' , ['expense','income'])->default('expense');
