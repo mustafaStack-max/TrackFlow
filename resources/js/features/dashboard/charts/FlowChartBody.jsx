@@ -19,6 +19,7 @@ import { ZoomControls } from '@/shared/components';
 import {
   clampWindow,
   computeYDomain,
+  isFullWindow,
   zoomXWindow,
   zoomYDomain,
 } from '@/shared/lib/analytics/zoom';
@@ -29,6 +30,9 @@ const SERIES = [
   { key: 'net', label: 'صافي', color: C.amber },
   { key: 'cumulative', label: 'تراكمي', color: C.cyan },
 ];
+
+/* أزرار الجوال: نوتشتان لكل ضغطة (تُحسّ بضغطة، دون قفزات العجلة) */
+const ZOOM_BUTTON_NOTCHES = 2;
 
 function FlowTooltip({ active, payload, label }) {
   if (!active || !payload?.length) return null;
@@ -98,6 +102,7 @@ export default function FlowChartBody({
   const [xWin, setXWin] = useState(null); // null = كل الفترات
   const [yDom, setYDom] = useState(null); // null = auto
   const wrapRef = useRef(null);
+  const chartAreaRef = useRef(null); // منطقة الرسم لحساب مرساة المؤشر
 
   const total = data.length;
 
@@ -105,12 +110,13 @@ export default function FlowChartBody({
     if (!total) return null;
     if (!xWin) return null;
     const w = clampWindow(xWin.start, xWin.end, total);
-    return w.start === 0 && w.end >= total ? null : w;
+    return isFullWindow(w, total) ? null : w;
   }, [xWin, total]);
 
-  /* البيانات المعروضة: النافذة إن وُجدت وإلا الكل */
+  /* البيانات المعروضة: النافذة إن وُجدت وإلا الكل (تقريب للعرض فقط —
+     النافذة الداخلية تبقى float فتحفظ نقطة التثبيت بلا انزلاق تراكمي) */
   const shown = useMemo(
-    () => (window ? data.slice(window.start, window.end) : data),
+    () => (window ? data.slice(Math.round(window.start), Math.round(window.end)) : data),
     [data, window]
   );
 
@@ -125,45 +131,80 @@ export default function FlowChartBody({
     ? [yDomain.min, yDomain.max]
     : undefined;
 
-  const zoomInX = (anchorAt = 0.5) =>
-    setXWin((prev) => zoomXWindow(prev ?? { start: 0, end: total }, total, 1, anchorAt));
+  /* يُقرأ داخل مستمع العجلة دون إعادة ربط (يبقى fresh دائمًا) */
+  const zoomInX = (amount, anchorAt = 0.5) =>
+    setXWin((prev) => zoomXWindow(prev, total, amount, anchorAt));
 
-  const zoomOutX = (anchorAt = 0.5) =>
+  const zoomOutX = (amount, anchorAt = 0.5) =>
     setXWin((prev) => {
-      const next = zoomXWindow(prev ?? { start: 0, end: total }, total, -1, anchorAt);
-      return next.start === 0 && next.end >= total ? null : next;
+      const next = zoomXWindow(prev, total, amount, anchorAt);
+      return isFullWindow(next, total) ? null : next;
     });
 
-  const zoomInY = () => setYDom((prev) => zoomYDomain(prev ?? visibleYDomain ?? { min: 0, max: 1 }, 1));
+  const zoomInY = (amount) =>
+    setYDom((prev) => zoomYDomain(prev, amount, visibleYDomain ?? undefined));
+
   const zoomOutY = () => setYDom(null);
   const resetZoom = () => {
     setXWin(null);
     setYDom(null);
   };
 
-  /* العجلة/قرص اللمس فوق الرسم: X عادي، Shift+عجلة = Y.
-     passive:false ضروري لمنع زوم صفحة المتصفح فوق المخطط.
-     مستمع على الحاوية (recharts يبتلع wheel داخل ComposedChart). */
+  /* ★ العجلة/قُرص اللمس فوق الرسم: X عادي، Shift+عجلة = Y.
+     أحداث العجلة تأتي تيارات متتالية — نجمع النوتشات ونطبق زومًا
+     واحدًا لكل إطار رسم (rAF): القفزة = 6% فقط، ناعمة وقابلة للضبط.
+     المرساة = موضع المؤشر الأفقي داخل منطقة الرسم (النقطة تحت
+     المؤشر تبقى تحته)، passive:false لمنع زوم صفحة المتصفح. */
   useEffect(() => {
     const node = wrapRef.current;
     if (!node) return undefined;
 
-    const onWheel = (e) => {
-      e.preventDefault();
-      const into = e.deltaY < 0 ? 1 : -1;
+    let pendingX = 0; // نوتشات X متراكمة لهذا الإطار
+    let pendingY = 0; // نوتشات Y (Shift) متراكمة
+    let anchor = 0.5;
+    let rafId = null;
 
-      if (e.shiftKey) {
-        if (into > 0) zoomInY();
+    const flush = () => {
+      rafId = null;
+      if (pendingX !== 0) {
+        const amount = pendingX;
+        const a = anchor;
+        pendingX = 0;
+        if (amount > 0) zoomInX(amount, a);
+        else zoomOutX(amount, a);
+      }
+      if (pendingY !== 0) {
+        const amount = pendingY;
+        pendingY = 0;
+        if (amount > 0) zoomInY(amount);
         else zoomOutY();
-      } else if (into > 0) {
-        zoomInX(0.5);
-      } else {
-        zoomOutX(0.5);
       }
     };
 
+    const onWheel = (e) => {
+      e.preventDefault();
+
+      /* مرساة المؤشر داخل منطقة الرسم (غير الشاشة كلها) */
+      const area = chartAreaRef.current;
+      if (area) {
+        const rect = area.getBoundingClientRect();
+        if (rect.width > 0) {
+          anchor = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+        }
+      }
+
+      const into = e.deltaY < 0 ? 1 : -1;
+      if (e.shiftKey) pendingY += into;
+      else pendingX += into;
+
+      if (rafId == null) rafId = requestAnimationFrame(flush);
+    };
+
     node.addEventListener('wheel', onWheel, { passive: false });
-    return () => node.removeEventListener('wheel', onWheel);
+    return () => {
+      node.removeEventListener('wheel', onWheel);
+      if (rafId != null) cancelAnimationFrame(rafId);
+    };
   }, [total, visibleYDomain]);
 
   /* ★ نزول التفاصيل — نقرة فترة تفتح معاملاتها.
@@ -191,14 +232,25 @@ export default function FlowChartBody({
   };
 
   return (
-    <div className="flex flex-col gap-3" ref={wrapRef}>
-      <ResponsiveContainer width="100%" height={320}>
-        <ComposedChart
-          data={shown}
-          margin={{ top: 10, right: 10, left: 0, bottom: 0 }}
-          onClick={onDrill ? handleChartClick : undefined}
-          style={onDrill ? { cursor: 'pointer' } : undefined}
-        >
+    <div className="relative flex flex-col gap-3" ref={wrapRef}>
+      {/* ★ أزرار التكبير العائمة: داخل زاوية الرسم، لا شريط أسفله */}
+      <ZoomControls
+        canZoomOut={Boolean(window)}
+        isDirty={Boolean(window) || Boolean(yDom)}
+        onZoomIn={() => zoomInX(ZOOM_BUTTON_NOTCHES)}
+        onZoomOut={() => zoomOutX(-ZOOM_BUTTON_NOTCHES)}
+        onReset={resetZoom}
+      />
+
+      {/* منطقة الرسم — مرساة العجلة تُحسب داخل هذه الحاوية */}
+      <div ref={chartAreaRef} onDoubleClick={resetZoom} className="chart-area">
+        <ResponsiveContainer width="100%" height={320}>
+          <ComposedChart
+            data={shown}
+            margin={{ top: 10, right: 10, left: 0, bottom: 0 }}
+            onClick={onDrill ? handleChartClick : undefined}
+            style={onDrill ? { cursor: 'pointer' } : undefined}
+          >
           <CartesianGrid strokeDasharray="3 3" stroke={C.b} vertical={false} />
 
           <XAxis
@@ -351,31 +403,13 @@ export default function FlowChartBody({
             />
           )}
         </ComposedChart>
-      </ResponsiveContainer>
-
-          {/* ★ تكبير المحاور: أزرار للجوال أولًا + حالة النافذة.
-              العجلة تعمل فوق الرسم مباشرة — Shift+عجلة للمحور Y. */}
-          <div className="flex flex-col gap-1.5 items-center">
-            <ZoomControls
-              window={window}
-              total={total}
-              yDomain={yDomain}
-              onZoomInX={() => zoomInX(0.5)}
-              onZoomOutX={() => zoomOutX(0.5)}
-              onZoomInY={zoomInY}
-              onZoomOutY={zoomOutY}
-              onReset={resetZoom}
-              compact
-            />
-            <div className={`${F.ar} text-[0.6rem] text-center`} style={{ color: C.t4 }}>
-              عجلة الفأرة فوق الرسم = تكبير X • Shift + عجلة = تكبير Y
-            </div>
-          </div>
+        </ResponsiveContainer>
+      </div>
 
           {/* ★ تنبيه صغير: النقر على فترة يفتح تفاصيلها */}
           {onDrill && chartData.length > 0 && (
             <div className={`${F.ar} text-[0.62rem] text-center`} style={{ color: C.t4 }}>
-              انقر أي فترة في المخطط لعرض معاملاتها
+              انقر أي فترة في المخطط لعرض معاملاتها • نقر مزدوج = إعادة ضبط التكبير
             </div>
           )}
 

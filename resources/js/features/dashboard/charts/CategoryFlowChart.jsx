@@ -15,12 +15,19 @@ import {
   groupMinorCategories,
   soloSelection,
 } from '@/shared/lib/analytics';
-import { clampWindow, zoomXWindow } from '@/shared/lib/analytics/zoom';
+import {
+  clampWindow,
+  isFullWindow,
+  zoomXWindow,
+} from '@/shared/lib/analytics/zoom';
 import { EmptyState } from '@/shared/ui';
 import { ChartStatCard, TooltipBox } from '@/shared/charts';
 import { ZoomControls } from '@/shared/components';
 
 const TOP_N = 5;
+
+/* أزرار الجوال: نوتشتان لكل ضغطة (تُحسّ بضغطة، دون قفزات العجلة) */
+const ZOOM_BUTTON_NOTCHES = 2;
 
 function CategoryTooltip({ active, payload, label, series }) {
   if (!active || !payload?.length) return null;
@@ -131,46 +138,75 @@ export default function CategoryFlowChart({ categoryFlow, granularity = 'day', o
     return { perCategory, grandTotal };
   }, [data, series]);
 
-  /* ★ تكبير X — نفس تجربة مخطط التدفق: عجلة فوق الرسم + أزرار.
+  /* ★ تكبير X — نفس تجربة مخطط التدفق: عجلة ناعمة (نوتشة 6% تُدمج
+     في إطار رسم واحد) + أزرار عائمة داخل الرسم + نقر مزدوج للإعادة.
      المكدّس لا يحتاج زوم Y (الارتفاع نسبي دائمًا من الصفر). */
   const [xWin, setXWin] = useState(null); // null = كل الفترات
   const wrapRef = useRef(null);
+  const chartAreaRef = useRef(null);
 
   const window = useMemo(() => {
     if (!data.length) return null;
     if (!xWin) return null;
     const w = clampWindow(xWin.start, xWin.end, data.length);
-    return w.start === 0 && w.end >= data.length ? null : w;
+    return isFullWindow(w, data.length) ? null : w;
   }, [xWin, data.length]);
 
   const shown = useMemo(
-    () => (window ? data.slice(window.start, window.end) : data),
+    () => (window ? data.slice(Math.round(window.start), Math.round(window.end)) : data),
     [data, window]
   );
 
-  const zoomInX = (anchorAt = 0.5) =>
-    setXWin((prev) => zoomXWindow(prev ?? { start: 0, end: data.length }, data.length, 1, anchorAt));
+  const total = data.length;
 
-  const zoomOutX = (anchorAt = 0.5) =>
+  const zoomInX = (amount, anchorAt = 0.5) =>
+    setXWin((prev) => zoomXWindow(prev, total, amount, anchorAt));
+
+  const zoomOutX = (amount, anchorAt = 0.5) =>
     setXWin((prev) => {
-      const next = zoomXWindow(prev ?? { start: 0, end: data.length }, data.length, -1, anchorAt);
-      return next.start === 0 && next.end >= data.length ? null : next;
+      const next = zoomXWindow(prev, total, amount, anchorAt);
+      return isFullWindow(next, total) ? null : next;
     });
 
   useEffect(() => {
     const node = wrapRef.current;
     if (!node) return undefined;
 
+    let pending = 0;
+    let anchor = 0.5;
+    let rafId = null;
+
+    const flush = () => {
+      rafId = null;
+      if (pending === 0) return;
+      const amount = pending;
+      const a = anchor;
+      pending = 0;
+      if (amount > 0) zoomInX(amount, a);
+      else zoomOutX(amount, a);
+    };
+
     const onWheel = (e) => {
       e.preventDefault();
-      const into = e.deltaY < 0 ? 1 : -1;
-      if (into > 0) zoomInX(0.5);
-      else zoomOutX(0.5);
+
+      const area = chartAreaRef.current;
+      if (area) {
+        const rect = area.getBoundingClientRect();
+        if (rect.width > 0) {
+          anchor = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+        }
+      }
+
+      pending += e.deltaY < 0 ? 1 : -1;
+      if (rafId == null) rafId = requestAnimationFrame(flush);
     };
 
     node.addEventListener('wheel', onWheel, { passive: false });
-    return () => node.removeEventListener('wheel', onWheel);
-  }, [data.length]);
+    return () => {
+      node.removeEventListener('wheel', onWheel);
+      if (rafId != null) cancelAnimationFrame(rafId);
+    };
+  }, [total]);
 
   if (!points.length || !totals) {
     return <EmptyState>// لا توجد بيانات إنفاق حسب الفئة //</EmptyState>;
@@ -183,7 +219,16 @@ export default function CategoryFlowChart({ categoryFlow, granularity = 'day', o
     : 0;
 
   return (
-    <div className="flex flex-col gap-5" ref={wrapRef}>
+    <div className="relative flex flex-col gap-5" ref={wrapRef}>
+      {/* ★ أزرار التكبير العائمة: داخل زاوية الرسم، لا شريط أسفله */}
+      <ZoomControls
+        canZoomOut={Boolean(window)}
+        isDirty={Boolean(window)}
+        onZoomIn={() => zoomInX(ZOOM_BUTTON_NOTCHES)}
+        onZoomOut={() => zoomOutX(-ZOOM_BUTTON_NOTCHES)}
+        onReset={() => setXWin(null)}
+      />
+
       <div className="grid grid-cols-3 gap-3">
         <ChartStatCard
           label="إجمالي مصاريف الفترة"
@@ -219,7 +264,8 @@ export default function CategoryFlowChart({ categoryFlow, granularity = 'day', o
         />
       </div>
 
-      <div className="w-full" style={{ height: 340 }}>
+      {/* منطقة الرسم — مرساة العجلة والنقر المزدوج داخل هذه الحاوية */}
+      <div ref={chartAreaRef} onDoubleClick={() => setXWin(null)} className="w-full chart-area" style={{ height: 340 }}>
         <ResponsiveContainer width="100%" height="100%">
           <BarChart
             data={shown}
@@ -267,21 +313,6 @@ export default function CategoryFlowChart({ categoryFlow, granularity = 'day', o
             ))}
           </BarChart>
         </ResponsiveContainer>
-      </div>
-
-      {/* ★ تكبير X — أزرار للجوال + حالة النافذة، والعجلة فوق الرسم */}
-      <div className="flex flex-col gap-1 items-center">
-        <ZoomControls
-          window={window}
-          total={data.length}
-          onZoomInX={() => zoomInX(0.5)}
-          onZoomOutX={() => zoomOutX(0.5)}
-          onReset={() => setXWin(null)}
-          compact
-        />
-        <div className={`${F.ar} text-[0.6rem] text-center`} style={{ color: C.t4 }}>
-          عجلة الفأرة فوق الرسم = تكبير الفترات
-        </div>
       </div>
 
       {/* ★ وسيلة إيضاح بتجربة أسرع: نقرة واحدة تعزل الفئة، و«الكل» تعيد الجميع */}

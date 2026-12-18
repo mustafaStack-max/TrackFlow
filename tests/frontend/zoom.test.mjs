@@ -5,6 +5,7 @@ import {
   ZOOM_LIMITS,
   clampWindow,
   isFullWindow,
+  notchFactor,
   zoomXWindow,
   zoomXWindowButton,
   computeYDomain,
@@ -31,36 +32,75 @@ test('isFullWindow: null أو نافذة تغطي الكل', () => {
     assert.equal(isFullWindow({ start: 2, end: 8 }, 10), false);
 });
 
+/* ── معايرة النوتشة ── */
+
+test('notchFactor: النوتشة الواحدة = 6% فقط (ناعمة وقابلة للضبط)', () => {
+    const one = notchFactor(1);
+    assert.ok(Math.abs(one - 0.94) < 1e-12, `6% تقليل: ${one}`);
+    /* نوتشتان متتاليتان = نوتشة مركبة (تراكم مضاعف لا جمع خطي) */
+    assert.ok(Math.abs(notchFactor(2) - 0.94 * 0.94) < 1e-12);
+    /* الصفر = لا تغيير */
+    assert.equal(notchFactor(0), 1);
+});
+
 /* ── زوم X ── */
 
-test('zoomXWindow: تكبير يحافظ على المرساة (المركز افتراضيًا)', () => {
-    /* نافذة كاملة 100 نقطة، تكبير — المدى يقل والمرساة 0.5 = نقطة 50 تبقى */
+test('zoomXWindow: نوتشة واحدة تُغيّر المدى 6% فقط حول المرساة', () => {
+    /* 100 نقطة، نوتشة واحدة، مرساة المركز: المدى 94 نقطة (float) */
     const w = zoomXWindow(null, 100, 1, 0.5);
-    assert.equal(w.end - w.start, 80);
+    assert.equal(Math.round(w.end - w.start), 94, 'نوتشة = 6% تقريبًا');
     assert.ok(w.start <= 50 && 50 <= w.end, 'نقطة المركز تبقى داخل النافذة');
 });
 
-test('zoomXWindow: مرساة الحافة تثبّت الحافة', () => {
-    /* مرساة 0 = البداية — التكبير من البداية لا يحرك start */
+test('zoomXWindow: نوتشتان متتاليتان = زوم مضاعف لا قفزتان منفصلتان', () => {
+    const one = zoomXWindow(null, 100, 1, 0.5);
+    const two = zoomXWindow(one, 100, 1, 0.5);
+    /* النتيجة نفسها كنوتشتين في استدعاء واحد — جوهر التراكم */
+    const merged = zoomXWindow(null, 100, 2, 0.5);
+    assert.equal(two.end - two.start, merged.end - merged.start);
+});
+
+test('zoomXWindow: مرساة الحافة تثبّت الحافة (المرساة 0 فالسة بطبيعتها)', () => {
     const w = zoomXWindow(null, 100, 1, 0);
     assert.equal(w.start, 0);
-    assert.equal(w.end, 80);
+    assert.equal(Math.round(w.end), 94);
 });
 
-test('zoomXWindow: تكرار التكبير يتوقف عند الحد الأدنى (6 نقاط)', () => {
+test('zoomXWindow: الزوم المتكرر يصل الحد 6 بلا انزلاق نحو الحافة', () => {
     let w = null;
-    for (let i = 0; i < 12; i++) {
+    let prevStart = null;
+    for (let i = 0; i < 40; i++) {
+        const prev = w;
         w = zoomXWindow(w, 30, 1, 0.5);
+        if (prev && w.start === prev.start && w.end === prev.end) {
+            prevStart = w.start; /* تجمّد — الحد الأقصى */
+            break;
+        }
     }
-    assert.equal(w.end - w.start, 6, 'لا يمكن النزول تحت 6 نقاط');
+    /* بلوغ الحد الأدنى بدقة (لا توقف مبكر عند 8 كما في التقريب المبكر) */
+    assert.equal(w.end - w.start, 6, 'الوصول لحدّ 6 نقاط بالضبط');
+    /* لا انزلاق: النافذة تجمدت حول المنتصف (± 3) لا زحفت لحافة البيانات */
+    assert.ok(Math.abs(w.start - 12) <= 0.01, `تجمّد في المكان: start=${w.start}`);
+    assert.equal(prevStart, w.start);
 });
 
-test('zoomXWindow: الخروج يعود للنافذة الكاملة', () => {
-    const in1 = zoomXWindow(null, 40, 1, 0.5);
-    const out1 = zoomXWindow(in1, 40, -1, 0.5);
-    assert.equal(out1.end - out1.start, 40, 'العودة للكامل بعد دخول واحدة');
-    assert.equal(out1.start, 0);
-    assert.equal(out1.end, 40);
+test('zoomXWindow: الخروج يوسّع حتى الكامل ثم يتجمد (لا توسيع زائد)', () => {
+    let w = zoomXWindow(null, 40, 1, 0.5);
+    for (let i = 0; i < 12; i++) {
+        w = zoomXWindow(w, 40, -1, 0.5);
+    }
+    assert.equal(Math.round(w.end), 40);
+    assert.equal(Math.round(w.start), 0);
+});
+
+/* ── أزرار الجوال ── */
+
+test('zoomXWindowButton: ضغطة = نوتشتان (تُحسّ بضغطة واحدة)', () => {
+    const w = zoomXWindowButton(null, 100, 1);
+    const expect = zoomXWindow(null, 100, ZOOM_LIMITS.buttonNotches, 0.5);
+    assert.deepEqual(w, expect);
+    /* 0.94² = 0.8836 → نوتشتان من 100 = 88.36 (float) */
+    assert.equal((w.end - w.start).toFixed(2), '88.36', 'نوتشتان من 100 → 88.36');
 });
 
 /* ── مجال Y ── */
@@ -85,15 +125,17 @@ test('computeYDomain: قيم متطابقة → حد أدنى للمجال', () 
     assert.equal(d.max - d.min, 1, 'لا ينهار المجال لقيمة واحدة');
 });
 
-test('zoomYDomain: تكبير يقلّص المجال حول المركز', () => {
+test('zoomYDomain: نوتشة واحدة تقلّص المجال 6% حول المركز', () => {
     const z = zoomYDomain({ min: 0, max: 100 }, 1);
-    assert.equal(z.max - z.min, 80);
-    assert.equal(z.min, 10);
-    assert.equal(z.max, 90);
+    /* 100 × 0.94 = 94 → المجال 94 حول المنتصف 50 */
+    assert.equal(z.max - z.min, 94);
+    assert.equal(z.min, 3);
+    assert.equal(z.max, 97);
 });
 
-test('zoomYDomain: الخروج يعيد auto (null)', () => {
+test('zoomYDomain: الخروج (amount ≤ 0) يعيد auto (null)', () => {
     assert.equal(zoomYDomain({ min: 10, max: 90 }, -1), null);
+    assert.equal(zoomYDomain({ min: 10, max: 90 }, 0), null);
 });
 
 /* ── حالة الزوم ── */
@@ -110,13 +152,4 @@ test('zoomStatus: نافذة خارج الحدود تُقص أولًا', () => {
     const s = zoomStatus({ start: 25, end: 99 }, 30);
     assert.equal(s.visible, 6);
     assert.equal(s.total, 30);
-});
-
-/* ── أزرار الجوال ── */
-
-test('zoomXWindowButton: دخول للربع، خروج للضعف حتى الكامل', () => {
-    const in1 = zoomXWindowButton(null, 40, 1);
-    assert.equal(in1.end - in1.start, 32, '80% من الكامل (factor 1/1.25)');
-    const out = zoomXWindowButton(in1, 40, -1);
-    assert.equal(out.end - out.start, 40, 'العودة للكامل');
 });
