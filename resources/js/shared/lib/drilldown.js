@@ -149,23 +149,27 @@ export function drillSubtitle(context, meta = {}) {
     if (context.granularity === 'month') return 'كل حركات هذا الشهر';
     return 'كل حركات هذا اليوم — دخلًا ومصروفًا';
   }
-  if (meta.period_label) return meta.period_label;
+  if (meta?.period_label) return meta.period_label;
   return '';
 }
 
 /* ── عرض المجاميع ── */
 
-/** أي صفوف مجموع تُعرض في شريط الملخص: يعيد [] حين لا شيء يستحق الظهور. */
-export function drillSummaryRows(meta = {}) {
+/**
+ * أي صفوف مجموع تُعرض في شريط الملخص: يعيد [] حين لا شيء يستحق الظهور.
+ * تقبل null (حالة التحميل) وتعيد [] — الجدار عند حدود البيانات لا عند العرض.
+ */
+export function drillSummaryRows(meta) {
+  const m = meta ?? {};
   const rows = [];
-  if (meta.count != null) {
-    rows.push({ label: 'عملية', value: String(meta.count), color: null });
+  if (m.count != null) {
+    rows.push({ label: 'عملية', value: String(m.count), color: null });
   }
-  if (meta.income > 0) {
-    rows.push({ label: 'دخل', value: `+${Number(meta.income).toFixed(2)}`, sign: 'income' });
+  if (m.income > 0) {
+    rows.push({ label: 'دخل', value: `+${Number(m.income).toFixed(2)}`, sign: 'income' });
   }
-  if (meta.expense > 0) {
-    rows.push({ label: 'مصروف', value: `-${Number(meta.expense).toFixed(2)}`, sign: 'expense' });
+  if (m.expense > 0) {
+    rows.push({ label: 'مصروف', value: `-${Number(m.expense).toFixed(2)}`, sign: 'expense' });
   }
   return rows;
 }

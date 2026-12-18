@@ -74,8 +74,12 @@ function DrawerCard({ t }) {
 }
 
 export default function DrilldownDrawer({ state, onClose }) {
-  const { open, context = {}, loading, error, meta = {}, transactions = [], range = {} } =
-    state || {};
+  /* || {} بعد التفكيك: القيم الافتراضية تلتقط undefined فقط، لا null —
+     الحالة أثناء التحميل قد تحمل null فنمسكها هنا عند الحدود. */
+  const { open, context, loading, error, meta, transactions, range } = state || {};
+  const ctx = context || {};
+  const metaObj = meta || {};
+  const txs = transactions || [];
 
   /* Escape يغلق — نفس توقيع مودالات المنصة */
   useEffect(() => {
@@ -93,9 +97,9 @@ export default function DrilldownDrawer({ state, onClose }) {
     };
   }, [open, onClose]);
 
-  const summaryRows = drillSummaryRows(meta);
-  const subtitle = drillSubtitle(context, meta);
-  const allHref = buildTransactionsHref(context, range);
+  const summaryRows = drillSummaryRows(metaObj);
+  const subtitle = drillSubtitle(ctx, metaObj);
+  const allHref = buildTransactionsHref(ctx, range);
 
   return (
     <AnimatePresence>
@@ -117,7 +121,7 @@ export default function DrilldownDrawer({ state, onClose }) {
             key="drawer"
             role="dialog"
             aria-modal="true"
-            aria-label={drillTitle(context)}
+            aria-label={drillTitle(ctx)}
             className="fixed top-0 bottom-0 left-0 w-full sm:w-[420px] border flex flex-col shadow-2xl"
             style={{ zIndex: 950, background: C.card, borderColor: C.bHot }}
             initial={{ x: '-100%' }}
@@ -132,8 +136,8 @@ export default function DrilldownDrawer({ state, onClose }) {
             >
               <div className="min-w-0">
                 <div className={`${F.head} text-[0.85rem] font-bold tracking-[2px] flex items-center gap-2`} style={{ color: C.green }}>
-                  <span aria-hidden>{drillIcon(context.kind)}</span>
-                  {drillTitle(context)}
+                  <span aria-hidden>{drillIcon(ctx.kind)}</span>
+                  {drillTitle(ctx)}
                 </div>
                 {subtitle && (
                   <div className={`${F.ar} text-[0.65rem] mt-1`} style={{ color: C.t3 }}>
@@ -184,11 +188,11 @@ export default function DrilldownDrawer({ state, onClose }) {
                 </div>
               )}
 
-              {!loading && !error && transactions.length === 0 && (
+              {!loading && !error && txs.length === 0 && (
                 <EmptyState>// لا توجد معاملات في هذا السياق //</EmptyState>
               )}
 
-              {!loading && !error && transactions.map((t) => (
+              {!loading && !error && txs.map((t) => (
                 <DrawerCard key={t.id} t={t} />
               ))}
             </div>

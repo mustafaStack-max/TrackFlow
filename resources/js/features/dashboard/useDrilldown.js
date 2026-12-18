@@ -12,12 +12,15 @@ import { buildDrillQuery, DRILL_KINDS } from '@/shared/lib/drilldown';
  * مبدأ إلغاء السباق في إشعارات useNotifications.
  */
 export default function useDrilldown({ range } = {}) {
+  /* context/meta كائنان فارغان دائمًا لا null:
+     تفكيك `x = {}` في Drawer لا يلتقط null (الافتراضي لـ undefined فقط)
+     — أول نقرة كانت تكسر الصفحة قبل وصول الرد. */
   const [state, setState] = useState({
     open: false,
-    context: null,
+    context: {},
     loading: false,
     error: false,
-    meta: null,
+    meta: {},
     transactions: [],
   });
 
@@ -39,7 +42,7 @@ export default function useDrilldown({ range } = {}) {
       context,
       loading: true,
       error: false,
-      meta: null,
+      meta: {},
       transactions: [],
     });
 
@@ -62,7 +65,8 @@ export default function useDrilldown({ range } = {}) {
       ...s,
       loading: false,
       error: false,
-      meta: res.data.meta,
+      /* الخادم يرسل meta دائمًا، لكن لا نثق به هنا — الحدود تُمسك عند العرض */
+      meta: res.data.meta ?? {},
       transactions: res.data.transactions ?? [],
     }));
   }, []);

@@ -184,3 +184,19 @@ test('عنوان النقر يتمايز: يوم / أسبوع / شهر', () => {
         'معاملات شهر 1 دجن 2026'
     );
 });
+
+/* ── انحدار الانهيار null: أول نقرة كانت تكسر الصفحة قبل وصول الرد ── */
+
+test('drillSummaryRows: null أثناء التحميل لا يكسر — يعيد [] (انحدار)', () => {
+    assert.deepEqual(drillSummaryRows(null), []);
+    assert.deepEqual(drillSummaryRows(undefined), []);
+    /* تفكيك Drawer يمرر كائنًا فارغًا — نفس النتيجة */
+    assert.deepEqual(drillSummaryRows({}), []);
+});
+
+test('drillSubtitle: null للميتا لا يكسر — يوم يعرض نصه بلا اعتماد عليها', () => {
+    assert.equal(drillSubtitle({ kind: DRILL_KINDS.day, date: '2026-12-12' }, null),
+        'كل حركات هذا اليوم — دخلًا ومصروفًا');
+    /* فئة بلا ميتا: لا period_label فلا نص ثانوي */
+    assert.equal(drillSubtitle({ kind: DRILL_KINDS.category }, null), '');
+});
