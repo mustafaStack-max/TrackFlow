@@ -9,7 +9,7 @@ const DAY_COL = 36;
 const MAX_CELL = 16;   
 const MIN_CELL = 7;   
 
-export default function SpendingHeatmap({ data = [], periodLabel = 'آخر 6 أشهر' }) {
+export default function SpendingHeatmap({ data = [], periodLabel = 'آخر 6 أشهر', onDrill }) {
   const wrapRef = useRef(null);
   const [tip, setTip] = useState(null);
   const [cell, setCell] = useState(12); // ★ حجم المربع المحسوب
@@ -202,7 +202,17 @@ export default function SpendingHeatmap({ data = [], periodLabel = 'آخر 6 أ�
                   key={c.date}
                   onMouseEnter={(e) => showTip(e, c)}
                   onMouseLeave={() => setTip(null)}
+                  onClick={() => onDrill?.({ kind: 'day', date: c.date })}
                   className="cursor-pointer"
+                  role="button"
+                  aria-label={`معاملات ${c.date}`}
+                  tabIndex={onDrill ? 0 : undefined}
+                  onKeyDown={(e) => {
+                    if (onDrill && (e.key === 'Enter' || e.key === ' ')) {
+                      e.preventDefault();
+                      onDrill({ kind: 'day', date: c.date });
+                    }
+                  }}
                   style={{
                     gridColumn: c.week + 1,
                     gridRow: c.row,

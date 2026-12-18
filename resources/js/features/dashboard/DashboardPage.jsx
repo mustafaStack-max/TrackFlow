@@ -11,6 +11,8 @@ import CategoryBreakdownSection from './widgets/CategoryBreakdownSection';
 import FlowAndHeatmapSection from './widgets/FlowAndHeatmapSection';
 import RecentTransactionsTable from './widgets/RecentTransactionsTable';
 import FlowChartSection from './charts/FlowChartSection';
+import DrilldownDrawer from './DrilldownDrawer';
+import useDrilldown from './useDrilldown';
 
 export default function DashboardPage(props) {
   const {
@@ -49,6 +51,16 @@ export default function DashboardPage(props) {
     onChange: handleRangeChange,
   });
 
+  /* ★ نزول التفاصيل: نقرة أي عنصر مخطط تفتح لوحة معاملاته.
+     range مركزي واحد تستهلكه كل المخططات عبر نفس الـ hook. */
+  const { state, drill, close } = useDrilldown({
+    range: {
+      range,
+      from: custom?.from,
+      to: custom?.to,
+    },
+  });
+
   return (
     <AuthenticatedLayout>
       <div className="flex flex-col gap-5">
@@ -65,12 +77,14 @@ export default function DashboardPage(props) {
           customFrom={custom?.from}
           customTo={custom?.to}
           onRangeChange={change}
+          onDrill={drill}
           periodLabel={periodLabel}
         />
 
         <CategoryBreakdownSection
           categoryBreakdown={categoryBreakdown}
           periodLabel={periodLabel}
+          onDrill={drill}
         />
 
         <FlowAndHeatmapSection
@@ -79,10 +93,13 @@ export default function DashboardPage(props) {
           heatmap={heatmap}
           periodLabel={periodLabel}
           heatmapLabel={heatmapLabel}
+          onDrill={drill}
         />
 
         <RecentTransactionsTable recent={recent} periodLabel={periodLabel} />
       </div>
+
+      <DrilldownDrawer state={state} onClose={close} />
     </AuthenticatedLayout>
   );
 }

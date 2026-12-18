@@ -3,7 +3,7 @@ import { COLORS as C, FONT as F } from '@/shared/lib/theme';
 import { fmtMAD } from '@/shared/lib/format';
 import { EmptyState } from '@/shared/ui';
 
-export default function DonutChart({ data = [], centerLabel = 'TOTAL' }) {
+export default function DonutChart({ data = [], centerLabel = 'TOTAL', onDrill }) {
   const { slices, grandTotal } = useMemo(() => {
     const filtered = (data || []).filter((d) => d && d.total > 0);
     const gt = filtered.reduce((s, d) => s + d.total, 0);
@@ -49,7 +49,16 @@ export default function DonutChart({ data = [], centerLabel = 'TOTAL' }) {
                 fill={s.color_hex}
                 stroke={C.card}
                 strokeWidth={2}
-              />
+                style={onDrill ? { cursor: 'pointer' } : undefined}
+                onClick={() => onDrill?.({
+                  kind: 'category',
+                  categoryId: s.id ?? 'none',
+                  categoryName: s.name,
+                  categoryColor: s.color_hex,
+                })}
+              >
+                {onDrill && <title>اضغط لعرض معاملات {s.name}</title>}
+              </path>
             );
           })}
 
@@ -73,8 +82,14 @@ export default function DonutChart({ data = [], centerLabel = 'TOTAL' }) {
         {slices.map((s, i) => (
           <div
             key={i}
-            className="flex items-center justify-between gap-2 px-2 py-1.5 border-b last:border-b-0"
-            style={{ borderColor: C.b }}
+            className="flex items-center justify-between gap-2 px-2 py-1.5 border-b last:border-b transition-colors hover:bg-[var(--row-hover)]"
+            style={{ borderColor: C.b, '--row-hover': C.greenTrace, cursor: onDrill ? 'pointer' : 'default' }}
+            onClick={() => onDrill?.({
+              kind: 'category',
+              categoryId: s.id ?? 'none',
+              categoryName: s.name,
+              categoryColor: s.color_hex,
+            })}
           >
             <div className="flex items-center gap-2 min-w-0">
               <span

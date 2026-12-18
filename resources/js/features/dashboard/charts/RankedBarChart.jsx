@@ -3,7 +3,7 @@ import { COLORS as C, FONT as F } from '@/shared/lib/theme';
 import { fmtMAD } from '@/shared/lib/format';
 import { EmptyState } from '@/shared/ui';
 
-export default function RankedBarChart({ data = [] }) {
+export default function RankedBarChart({ data = [], onDrill }) {
   const { sorted, grandTotal, maxVal } = useMemo(() => {
     const filtered = (data || []).filter((d) => d && d.total > 0);
     const s = [...filtered].sort((a, b) => b.total - a.total);
@@ -29,8 +29,14 @@ export default function RankedBarChart({ data = [] }) {
         return (
           <div
             key={cat.id || cat.name}
-            className="relative flex items-center gap-3 p-3 border transition-colors"
-            style={{ borderColor: C.b, background: C.card }}
+            className="relative flex items-center gap-3 p-3 border transition-colors hover:bg-[var(--row-hover)]"
+            style={{ borderColor: C.b, background: C.card, '--row-hover': C.greenTrace, cursor: onDrill ? 'pointer' : 'default' }}
+            onClick={() => onDrill?.({
+              kind: 'category',
+              categoryId: cat.id ?? 'none',
+              categoryName: cat.name,
+              categoryColor: cat.color_hex,
+            })}
           >
             <div
               className={`${F.mono} text-[1.4rem] font-bold shrink-0 w-7 text-center`}

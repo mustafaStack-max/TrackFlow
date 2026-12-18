@@ -60,10 +60,14 @@ export default function FlowChartBody({
   averages = { income: 0, expense: 0 },
   budgetCeiling = 0,
   onToggleSeries,
+  onDrill, /* نقرة نقطة يوم → اللوحة الجانبية */
+  effectiveGranularity, /* الدقة الفعلية للتجميع (auto تُحل في الأعلى) */
 }) {
   const visible = prefs.visibleSeries || {};
   const curve = prefs.curveType || 'monotone';
   const dots = prefs.showDots ? { r: 2 } : false;
+  /* دقة التجميع الفعلية — تُمرر مع النقر لتحديد نطاق النزول */
+  const granularity = effectiveGranularity || prefs.granularity || 'day';
 
   /* دمج مفاتيح التوقعات بحيث تبدأ من آخر نقطة فعلية */
   const data = useMemo(
@@ -80,6 +84,24 @@ export default function FlowChartBody({
   const hidden = SERIES.filter((s) => visible[s.key] === false).map(
     (s) => s.key
   );
+
+  /* ★ نزول التفاصيل: نقر نقطة يفتح معاملات يومها.
+     recharts يمرر activeDot فنستخرج دفعة اليوم من chartData مباشرة. */
+  const handlePointClick = (point) => {
+    const idx = point?.activeIndex ?? point?.index;
+    const datum = chartData[idx];
+
+    if (!datum?.date || !onDrill) return;
+
+    onDrill({
+      kind: 'day',
+      date: datum.date,
+      /* التوقع ليس بيانات حقيقية — لا نزول له */
+      isPrediction: Boolean(datum.isPrediction),
+      /* دقة التجميع تحدد هل النقرة يوم أو أسبوع أو شهر */
+      granularity,
+    });
+  };
 
   return (
     <div className="flex flex-col gap-3">
@@ -104,6 +126,23 @@ export default function FlowChartBody({
           />
 
           <Tooltip content={<FlowTooltip />} cursor={{ stroke: C.bHot }} />
+
+          {/* نقرة النقطة = معاملات اليوم — نقرة الرسم فقط، لا الأدوات */}
+          {onDrill && (
+            <Line
+              type="monotone"
+              dataKey="__drill"
+              stroke="transparent"
+              strokeWidth={8}
+              strokeOpacity={0}
+              dot={false}
+              isAnimationActive={false}
+              legendType="none"
+              onClick={handlePointClick}
+              activeDot={false}
+              style={{ pointerEvents: 'stroke' }}
+            />
+          )}
 
           {prefs.showAverageLines && (
             <ReferenceLine
@@ -162,6 +201,8 @@ export default function FlowChartBody({
             dot={dots}
             hide={visible.income === false}
             isAnimationActive={false}
+            onClick={handlePointClick}
+            cursor="pointer"
           />
 
           <Line
@@ -172,6 +213,8 @@ export default function FlowChartBody({
             dot={dots}
             hide={visible.expense === false}
             isAnimationActive={false}
+            onClick={handlePointClick}
+            cursor="pointer"
           />
 
           <Line
@@ -182,6 +225,8 @@ export default function FlowChartBody({
             dot={dots}
             hide={visible.net === false}
             isAnimationActive={false}
+            onClick={handlePointClick}
+            cursor="pointer"
           />
 
           <Line
@@ -238,7 +283,14 @@ export default function FlowChartBody({
         </ComposedChart>
       </ResponsiveContainer>
 
-      <ChartLegend items={SERIES} hidden={hidden} onToggle={onToggleSeries} />
+          {/* ★ تنبيه صغير: النقر على نقطة يفتح تفاصيلها */}
+          {onDrill && chartData.length > 0 && (
+            <div className={`${F.ar} text-[0.62rem] text-center`} style={{ color: C.t4 }}>
+              انقر أي نقطة في الخط لعرض معاملات يومها
+            </div>
+          )}
+
+          <ChartLegend items={SERIES} hidden={hidden} onToggle={onToggleSeries} />
     </div>
   );
 }

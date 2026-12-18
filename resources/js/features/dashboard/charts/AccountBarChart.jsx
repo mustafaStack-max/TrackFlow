@@ -36,14 +36,21 @@ function AccountTooltip({ active, payload, label }) {
   );
 }
 
-export default function AccountBarChart({ data = [] }) {
+export default function AccountBarChart({ data = [], onDrill }) {
   const rows = (data || [])
     .map((a) => ({
+      id: a.id,
       name: a.name,
       income: a.income ?? 0,
       expense: a.expense ?? 0,
     }))
     .filter((r) => r.income > 0 || r.expense > 0);
+
+  /* نقرة عمود الحساب = معاملات ذلك الحساب داخل فترة الرسم */
+  const handleBarClick = (entry) => {
+    if (!onDrill || entry?.id == null) return;
+    onDrill({ kind: 'account', accountId: entry.id, accountName: entry.name });
+  };
 
   if (!rows.length) {
     return <EmptyState>// لا توجد حركة على الحسابات في هذه الفترة //</EmptyState>;
@@ -86,6 +93,8 @@ export default function AccountBarChart({ data = [] }) {
               radius={[4, 4, 0, 0]}
               maxBarSize={28}
               opacity={0.85}
+              onClick={(_, index) => onDrill && handleBarClick(rows[index])}
+              cursor={onDrill ? 'pointer' : undefined}
             />
 
             <Bar
@@ -95,6 +104,8 @@ export default function AccountBarChart({ data = [] }) {
               radius={[4, 4, 0, 0]}
               maxBarSize={28}
               opacity={0.85}
+              onClick={(_, index) => onDrill && handleBarClick(rows[index])}
+              cursor={onDrill ? 'pointer' : undefined}
             />
           </BarChart>
         </ResponsiveContainer>

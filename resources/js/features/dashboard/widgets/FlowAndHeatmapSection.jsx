@@ -29,6 +29,7 @@ export default function FlowAndHeatmapSection({
   heatmap = [],
   periodLabel,
   heatmapLabel = null,
+  onDrill,
 }) {
   const [view, setView] = useState('accounts');
 
@@ -42,7 +43,7 @@ export default function FlowAndHeatmapSection({
         }
       >
         {view === 'accounts' ? (
-          <AccountBarChart data={accountBreakdown} />
+          <AccountBarChart data={accountBreakdown} onDrill={onDrill} />
         ) : (
           <Suspense fallback={<SankeyFallback />}>
             <MoneyFlowSankey
@@ -57,6 +58,7 @@ export default function FlowAndHeatmapSection({
         <SpendingHeatmap
           data={heatmap}
           periodLabel={heatmapLabel || periodLabel}
+          onDrill={onDrill}
         />
       </Panel>
     </div>

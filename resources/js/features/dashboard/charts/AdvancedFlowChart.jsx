@@ -14,6 +14,7 @@ export default function FlowChartSection({
   customFrom = null,
   customTo = null,
   onRangeChange,
+  onDrill,
   periodLabel,
 }) {
   const [prefs, setPrefs] = useChartPrefs();
@@ -95,6 +96,8 @@ export default function FlowChartSection({
           averages={averages}
           budgetCeiling={budgetCeiling}
           onToggleSeries={handleToggleSeries}
+          effectiveGranularity={effectiveGranularity}
+          onDrill={onDrill}
         />
       </div>
     </Panel>
