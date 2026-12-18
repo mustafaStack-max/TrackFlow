@@ -6,6 +6,7 @@ use App\Http\Controllers\AnalyticsController;
 use App\Http\Controllers\BudgetController;
 use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DrilldownController;
 use App\Http\Controllers\DataBackupController;
 use App\Http\Controllers\GoalController;
 use App\Http\Controllers\NotificationController;
@@ -43,6 +44,16 @@ Route::middleware('auth')->group(function () {
     Route::get('dashboard', [DashboardController::class, 'index'])
         ->middleware('verified')
         ->name('dashboard');
+
+    /*
+    |----------------------------------------------------------------------
+    | Dashboard Drill-Down — تفاصيل المعاملات خلف أي رقم في المخططات
+    |----------------------------------------------------------------------
+    */
+
+    Route::get('dashboard/transactions', DrilldownController::class)
+        ->middleware('verified')
+        ->name('dashboard.transactions');
 
     /*
     |----------------------------------------------------------------------
