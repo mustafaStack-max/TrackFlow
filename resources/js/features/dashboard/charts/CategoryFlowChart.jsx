@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bar,
   BarChart,
@@ -15,8 +15,10 @@ import {
   groupMinorCategories,
   soloSelection,
 } from '@/shared/lib/analytics';
+import { clampWindow, zoomXWindow } from '@/shared/lib/analytics/zoom';
 import { EmptyState } from '@/shared/ui';
 import { ChartStatCard, TooltipBox } from '@/shared/charts';
+import { ZoomControls } from '@/shared/components';
 
 const TOP_N = 5;
 
@@ -129,6 +131,47 @@ export default function CategoryFlowChart({ categoryFlow, granularity = 'day', o
     return { perCategory, grandTotal };
   }, [data, series]);
 
+  /* ★ تكبير X — نفس تجربة مخطط التدفق: عجلة فوق الرسم + أزرار.
+     المكدّس لا يحتاج زوم Y (الارتفاع نسبي دائمًا من الصفر). */
+  const [xWin, setXWin] = useState(null); // null = كل الفترات
+  const wrapRef = useRef(null);
+
+  const window = useMemo(() => {
+    if (!data.length) return null;
+    if (!xWin) return null;
+    const w = clampWindow(xWin.start, xWin.end, data.length);
+    return w.start === 0 && w.end >= data.length ? null : w;
+  }, [xWin, data.length]);
+
+  const shown = useMemo(
+    () => (window ? data.slice(window.start, window.end) : data),
+    [data, window]
+  );
+
+  const zoomInX = (anchorAt = 0.5) =>
+    setXWin((prev) => zoomXWindow(prev ?? { start: 0, end: data.length }, data.length, 1, anchorAt));
+
+  const zoomOutX = (anchorAt = 0.5) =>
+    setXWin((prev) => {
+      const next = zoomXWindow(prev ?? { start: 0, end: data.length }, data.length, -1, anchorAt);
+      return next.start === 0 && next.end >= data.length ? null : next;
+    });
+
+  useEffect(() => {
+    const node = wrapRef.current;
+    if (!node) return undefined;
+
+    const onWheel = (e) => {
+      e.preventDefault();
+      const into = e.deltaY < 0 ? 1 : -1;
+      if (into > 0) zoomInX(0.5);
+      else zoomOutX(0.5);
+    };
+
+    node.addEventListener('wheel', onWheel, { passive: false });
+    return () => node.removeEventListener('wheel', onWheel);
+  }, [data.length]);
+
   if (!points.length || !totals) {
     return <EmptyState>// لا توجد بيانات إنفاق حسب الفئة //</EmptyState>;
   }
@@ -140,7 +183,7 @@ export default function CategoryFlowChart({ categoryFlow, granularity = 'day', o
     : 0;
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-5" ref={wrapRef}>
       <div className="grid grid-cols-3 gap-3">
         <ChartStatCard
           label="إجمالي مصاريف الفترة"
@@ -179,7 +222,7 @@ export default function CategoryFlowChart({ categoryFlow, granularity = 'day', o
       <div className="w-full" style={{ height: 340 }}>
         <ResponsiveContainer width="100%" height="100%">
           <BarChart
-            data={data}
+            data={shown}
             margin={{ top: 10, right: 10, left: -10, bottom: 0 }}
           >
             <CartesianGrid stroke={C.greenTrace} strokeDasharray="3 3" vertical={false} />
@@ -189,7 +232,7 @@ export default function CategoryFlowChart({ categoryFlow, granularity = 'day', o
               tick={{ fill: C.t4, fontFamily: F.mono, fontSize: 10 }}
               axisLine={{ stroke: C.b }}
               tickLine={false}
-              interval={data.length > 15 ? Math.ceil(data.length / 8) - 1 : 0}
+              interval={shown.length > 15 ? Math.ceil(shown.length / 8) - 1 : 0}
               minTickGap={18}
             />
 
@@ -224,6 +267,21 @@ export default function CategoryFlowChart({ categoryFlow, granularity = 'day', o
             ))}
           </BarChart>
         </ResponsiveContainer>
+      </div>
+
+      {/* ★ تكبير X — أزرار للجوال + حالة النافذة، والعجلة فوق الرسم */}
+      <div className="flex flex-col gap-1 items-center">
+        <ZoomControls
+          window={window}
+          total={data.length}
+          onZoomInX={() => zoomInX(0.5)}
+          onZoomOutX={() => zoomOutX(0.5)}
+          onReset={() => setXWin(null)}
+          compact
+        />
+        <div className={`${F.ar} text-[0.6rem] text-center`} style={{ color: C.t4 }}>
+          عجلة الفأرة فوق الرسم = تكبير الفترات
+        </div>
       </div>
 
       {/* ★ وسيلة إيضاح بتجربة أسرع: نقرة واحدة تعزل الفئة، و«الكل» تعيد الجميع */}

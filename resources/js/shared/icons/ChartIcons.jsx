@@ -109,3 +109,34 @@ export function IcoCurve(props) {
     </svg>
   );
 }
+/* ★ تكبير المحاور — أزرار + / − / إعادة ضبط تحت المخطط */
+
+export function IcoZoomIn(props) {
+  return (
+    <svg width="15" height="15" viewBox="0 0 20 20" {...stroke} {...props}>
+      <circle cx="9" cy="9" r="5.5" />
+      <path d="M13 13l4 4M9 6.8v4.4M6.8 9h4.4" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export function IcoZoomOut(props) {
+  return (
+    <svg width="15" height="15" viewBox="0 0 20 20" {...stroke} {...props}>
+      <circle cx="9" cy="9" r="5.5" />
+      <path d="M13 13l4 4M6.8 9h4.4" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export function IcoZoomReset(props) {
+  return (
+    <svg width="15" height="15" viewBox="0 0 20 20" {...stroke} {...props}>
+      <path
+        d="M4 10a6 6 0 1 1 1.7 4.3M4 14.5V10h4.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}

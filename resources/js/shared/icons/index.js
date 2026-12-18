@@ -28,4 +28,7 @@ export {
   IcoDots,
   IcoPeak,
   IcoCurve,
+  IcoZoomIn,
+  IcoZoomOut,
+  IcoZoomReset,
 } from './ChartIcons';

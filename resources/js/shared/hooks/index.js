@@ -25,3 +25,5 @@ export {
   setAmountPrivacy,
   toggleAmountPrivacy,
 } from './useAmountPrivacy';
+
+export { default as useChartZoom } from './useChartZoom';

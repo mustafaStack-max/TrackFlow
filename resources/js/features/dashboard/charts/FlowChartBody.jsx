@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Area,
   Brush,
@@ -15,6 +15,13 @@ import {
 import { COLORS as C, FONT as F } from '@/shared/lib/theme';
 import { ChartLegend, TooltipBox } from '@/shared/charts';
 import { fmtAxis } from '@/shared/lib/format';
+import { ZoomControls } from '@/shared/components';
+import {
+  clampWindow,
+  computeYDomain,
+  zoomXWindow,
+  zoomYDomain,
+} from '@/shared/lib/analytics/zoom';
 
 const SERIES = [
   { key: 'income', label: 'دخل', color: C.green },
@@ -85,18 +92,93 @@ export default function FlowChartBody({
     (s) => s.key
   );
 
+  /* ★ تكبير المحاور — نافذة X + مجال Y من النقاط المرئية.
+     الزوم يعمل على chartData الكاملة (بما فيها التوقعات) كي لا
+     تختفي عند التقريب، وY يُحسب من الفعلي فقط كي لا يتضخم بالتخيل. */
+  const [xWin, setXWin] = useState(null); // null = كل الفترات
+  const [yDom, setYDom] = useState(null); // null = auto
+  const wrapRef = useRef(null);
+
+  const total = data.length;
+
+  const window = useMemo(() => {
+    if (!total) return null;
+    if (!xWin) return null;
+    const w = clampWindow(xWin.start, xWin.end, total);
+    return w.start === 0 && w.end >= total ? null : w;
+  }, [xWin, total]);
+
+  /* البيانات المعروضة: النافذة إن وُجدت وإلا الكل */
+  const shown = useMemo(
+    () => (window ? data.slice(window.start, window.end) : data),
+    [data, window]
+  );
+
+  /* Y من المرئي فقط عند الزوم — وإلا auto (سلوك recharts الأصلي) */
+  const visibleYDomain = useMemo(
+    () => (window ? computeYDomain(shown) : null),
+    [window, shown]
+  );
+
+  const yDomain = yDom ?? visibleYDomain;
+  const yDomainFinal = yDomain && Number.isFinite(yDomain.min) && Number.isFinite(yDomain.max)
+    ? [yDomain.min, yDomain.max]
+    : undefined;
+
+  const zoomInX = (anchorAt = 0.5) =>
+    setXWin((prev) => zoomXWindow(prev ?? { start: 0, end: total }, total, 1, anchorAt));
+
+  const zoomOutX = (anchorAt = 0.5) =>
+    setXWin((prev) => {
+      const next = zoomXWindow(prev ?? { start: 0, end: total }, total, -1, anchorAt);
+      return next.start === 0 && next.end >= total ? null : next;
+    });
+
+  const zoomInY = () => setYDom((prev) => zoomYDomain(prev ?? visibleYDomain ?? { min: 0, max: 1 }, 1));
+  const zoomOutY = () => setYDom(null);
+  const resetZoom = () => {
+    setXWin(null);
+    setYDom(null);
+  };
+
+  /* العجلة/قرص اللمس فوق الرسم: X عادي، Shift+عجلة = Y.
+     passive:false ضروري لمنع زوم صفحة المتصفح فوق المخطط.
+     مستمع على الحاوية (recharts يبتلع wheel داخل ComposedChart). */
+  useEffect(() => {
+    const node = wrapRef.current;
+    if (!node) return undefined;
+
+    const onWheel = (e) => {
+      e.preventDefault();
+      const into = e.deltaY < 0 ? 1 : -1;
+
+      if (e.shiftKey) {
+        if (into > 0) zoomInY();
+        else zoomOutY();
+      } else if (into > 0) {
+        zoomInX(0.5);
+      } else {
+        zoomOutX(0.5);
+      }
+    };
+
+    node.addEventListener('wheel', onWheel, { passive: false });
+    return () => node.removeEventListener('wheel', onWheel);
+  }, [total, visibleYDomain]);
+
   /* ★ نزول التفاصيل — نقرة فترة تفتح معاملاتها.
      مستوى المخطط onClick يمر عبر middleware في recharts 3.10
      ويستقبل nextState.activeIndex من إحداثيات النقرة نفسها —
      (Line نفسه لا يمرر أحداث العناصر، فالنقر على مستوى الرسم
-     هو الطريق الرسمي الموثق في أنواع المكتبة). */
+     هو الطريق الرسمي الموثق في أنواع المكتبة).
+     النقرة تعمل على النافذة المعروضة: activeIndex نسبي لـ shown. */
   const handleChartClick = (nextState) => {
     if (!onDrill) return;
 
     const idx = nextState?.activeIndex;
     if (idx == null) return;
 
-    const datum = data[Number(idx)];
+    const datum = shown[Number(idx)];
     /* التوقع ليس بيانات حقيقية — لا نزول له */
     if (!datum?.date || datum.isPrediction) return;
 
@@ -109,10 +191,10 @@ export default function FlowChartBody({
   };
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-3" ref={wrapRef}>
       <ResponsiveContainer width="100%" height={320}>
         <ComposedChart
-          data={data}
+          data={shown}
           margin={{ top: 10, right: 10, left: 0, bottom: 0 }}
           onClick={onDrill ? handleChartClick : undefined}
           style={onDrill ? { cursor: 'pointer' } : undefined}
@@ -133,6 +215,7 @@ export default function FlowChartBody({
             tickLine={false}
             tickFormatter={fmtAxis}
             width={56}
+            domain={yDomainFinal || ['auto', 'auto']}
           />
 
           <Tooltip content={<FlowTooltip />} cursor={{ stroke: C.bHot }} />
@@ -258,7 +341,7 @@ export default function FlowChartBody({
             />
           )}
 
-          {prefs.showBrush && data.length > 1 && (
+          {prefs.showBrush && shown.length > 1 && (
             <Brush
               dataKey="label"
               height={20}
@@ -269,6 +352,25 @@ export default function FlowChartBody({
           )}
         </ComposedChart>
       </ResponsiveContainer>
+
+          {/* ★ تكبير المحاور: أزرار للجوال أولًا + حالة النافذة.
+              العجلة تعمل فوق الرسم مباشرة — Shift+عجلة للمحور Y. */}
+          <div className="flex flex-col gap-1.5 items-center">
+            <ZoomControls
+              window={window}
+              total={total}
+              yDomain={yDomain}
+              onZoomInX={() => zoomInX(0.5)}
+              onZoomOutX={() => zoomOutX(0.5)}
+              onZoomInY={zoomInY}
+              onZoomOutY={zoomOutY}
+              onReset={resetZoom}
+              compact
+            />
+            <div className={`${F.ar} text-[0.6rem] text-center`} style={{ color: C.t4 }}>
+              عجلة الفأرة فوق الرسم = تكبير X • Shift + عجلة = تكبير Y
+            </div>
+          </div>
 
           {/* ★ تنبيه صغير: النقر على فترة يفتح تفاصيلها */}
           {onDrill && chartData.length > 0 && (
