@@ -63,7 +63,11 @@ class GlobalSearchTest extends TestCase
 
     public function test_finds_accounts_categories_and_goals(): void
     {
-        Account::factory()->create(['user_id' => $this->user->id, 'name' => 'محفظة', 'type' => 'cash']);
+        /* ★ عقد المتحكم: البحث يبدأ من حرفين (mb_strlen < 2 يردّ فارغًا —
+           يثبته test_returns_empty_before_two_chars أعلاه). لذا الاستعلام
+           هنا «تر» بحرفين، والأسماء الثلاثة تحويه:
+           حساب ترفيهي / ترفيه / حجة ترقية اللابتوب */
+        Account::factory()->create(['user_id' => $this->user->id, 'name' => 'حساب ترفيهي', 'type' => 'cash']);
         Category::factory()->create(['user_id' => $this->user->id, 'name' => 'ترفيه']);
         FinancialGoal::create([
             'user_id' => $this->user->id,
@@ -73,7 +77,7 @@ class GlobalSearchTest extends TestCase
             'deadline' => '2027-06-01',
         ]);
 
-        $res = $this->actingAs($this->user)->get('/search?q=' . rawurlencode('ت'));
+        $res = $this->actingAs($this->user)->get('/search?q=' . rawurlencode('تر'));
 
         $kinds = collect($res->assertOk()->json('results'))->pluck('kind')->unique()->values()->all();
 
