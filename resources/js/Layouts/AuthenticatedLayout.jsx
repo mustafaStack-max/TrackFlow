@@ -5,6 +5,7 @@ import QuickAddTransaction from '@/Components/QuickAddTransaction';
 import { COLORS as C, FONT as F, getTheme, toggleTheme } from '@/shared/lib/theme';
 import useNotifications from '@/shared/hooks/useNotifications';
 import useGlobalSearch from '@/shared/hooks/useGlobalSearch';
+import useFocusTrap from '@/shared/hooks/useFocusTrap';
 import ToastStack from '@/shared/ui/ToastStack';
 import { FlashToast } from '@/shared/ui/ToastCard';
 import NotificationCenter from '@/shared/ui/NotificationCenter';
@@ -43,6 +44,10 @@ export default function AuthenticatedLayout({ children }) {
 
     /* ★ البحث الشامل الفعلي (Ctrl+K) — نفس حالة فتح النافذة */
     const search = useGlobalSearch();
+
+    /* ★ a11y: حصر التركز داخل نافذة البحث (حقل الإدخال autoFocus
+       يستقبل التركز الأولي أصلًا — الهوك يبقيه داخل الحدود) */
+    const searchTrap = useFocusTrap(searchOpen);
 
     /* ★ صوت تنبيه خفيف عند وصول إشعار جديد */
     const playNotifSound = () => {
@@ -174,6 +179,7 @@ export default function AuthenticatedLayout({ children }) {
                     </button>
 
                     <button type="button" onClick={() => { setSearchOpen(true); requestAnimationFrame(() => searchRef.current?.focus()); }}
+                        aria-label="فتح البحث الشامل (اختصار لوحة المفاتيح Control+K)"
                         className="hidden md:flex h-9 flex-1 max-w-xl items-center gap-2.5 border px-3 transition-colors hover:bg-white/[0.04]"
                         style={{ borderColor: C.b, background: C.card2 }}>
                         <span style={{ color: C.t4 }}><IcoSearch /></span>
@@ -185,15 +191,16 @@ export default function AuthenticatedLayout({ children }) {
 
                         {/* ★ الجرس + مركز الإشعارات الجديد */}
                         <div className="relative" ref={notifRef}>
-                            <button type="button" aria-label="الإشعارات" title="الإشعارات" onClick={() => setNotifOpen(v => !v)}
+                            <button type="button" aria-label={unreadCount > 0 ? `الإشعارات، ${unreadCount} غير مقروء` : 'الإشعارات، لا غير مقروء'} title="الإشعارات" onClick={() => setNotifOpen(v => !v)}
                                 className={`relative flex h-9 w-9 items-center justify-center rounded-md transition-colors hover:bg-white/[0.06] ${bellShake ? 'bell-shake' : ''}`}
                                 style={{ color: unreadCount > 0 ? C.red : C.t3 }}>
                                 <IcoBell />
                                 {unreadCount > 0 && (
                                     <>
                                         <span className="absolute top-0 left-0 flex h-4 min-w-[16px] items-center justify-center rounded-full px-1"
+                                            role="status" aria-label={`${unreadCount} إشعار غير مقروء`}
                                             style={{ background: C.red, color: '#fff' }}>
-                                            <span className={`${F.mono} text-[0.55rem] font-bold`}>{unreadCount}</span>
+                                            <span className={`${F.mono} text-[0.55rem] font-bold`} aria-hidden="true">{unreadCount}</span>
                                         </span>
                                         <span className="absolute top-0 left-0 h-4 w-4 animate-ping rounded-full" style={{ background: C.red, opacity: 0.35 }} />
                                     </>
@@ -242,7 +249,8 @@ export default function AuthenticatedLayout({ children }) {
             {searchOpen && (
                 <div className="fixed inset-0 z-[500] flex items-start justify-center bg-black/70 px-4 pt-[12vh]"
                     onMouseDown={(e) => { if (e.target === e.currentTarget) { setSearchOpen(false); search.setQuery(''); } }}>
-                    <div className="w-full max-w-[600px] border shadow-2xl" style={{ background: C.card, borderColor: C.bHot }}>
+                    <div ref={searchTrap.ref} role="dialog" aria-modal="true" aria-label="البحث الشامل"
+                        className="w-full max-w-[600px] border shadow-2xl" style={{ background: C.card, borderColor: C.bHot }}>
                         <div className="flex items-center gap-3 border-b px-4" style={{ borderColor: C.b }}>
                             <span style={{ color: C.t4 }}><IcoSearch /></span>
                             <input ref={searchRef} autoFocus type="text" placeholder="ابحث في TrackFlow..."

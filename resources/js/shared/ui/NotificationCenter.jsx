@@ -29,6 +29,8 @@ export default function NotificationCenter({
     return (
         <div
             dir="rtl"
+            role="region"
+            aria-label="مركز الإشعارات"
             className="absolute left-0 top-11 z-[300] w-[380px] overflow-hidden border shadow-2xl rounded-lg"
             style={{ background: C.card, borderColor: C.bHot }}
         >

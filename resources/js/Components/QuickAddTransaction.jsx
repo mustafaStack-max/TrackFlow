@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { useForm } from '@inertiajs/react';
 import { COLORS as C, FONT as F } from '@/shared/lib/theme';
 import CategoryPicker from '@/shared/ui/CategoryPicker';
+import useFocusTrap from '@/shared/hooks/useFocusTrap';
 
 const PAYMENT_METHODS = [
     { value: 'cash', label: 'نقدًا' },
@@ -38,6 +39,10 @@ export default function QuickAddTransaction({ categories = [], accounts = [] }) 
     const [showMore, setShowMore] = useState(false);
     /* ★ وضع النافذة: معاملة عادية أو تحويل بين حسابين */
     const [mode, setMode] = useState('tx');
+
+    /* ★ a11y: حصر التركز داخل النافذة + إعادته لفاتحها عند الإغلاق */
+    const { ref: trapRef, restoreFocus } = useFocusTrap(open);
+    const close = () => { restoreFocus(); setOpen(false); };
 
     const { data, setData, post, processing, errors, reset, clearErrors } = useForm({
         type: 'expense',
@@ -141,14 +146,16 @@ export default function QuickAddTransaction({ categories = [], accounts = [] }) 
             {/* ★★ النافذة عبر Portal إلى body — وسط الصفحة دائمًا ★★ */}
             {open && createPortal(
                 <div className="fixed inset-0 bg-black/85 backdrop-blur-[6px] z-[1000] flex items-center justify-center p-5"
-                    onClick={(e) => e.target === e.currentTarget && setOpen(false)}>
-                    <div className="w-full max-w-[480px] border shadow-2xl max-h-[92vh] overflow-y-auto"
+                    onClick={(e) => e.target === e.currentTarget && close()}>
+                    <div ref={trapRef} role="dialog" aria-modal="true"
+                        aria-label={mode === 'transfer' ? 'نافذة تحويل سريع بين حسابين' : 'نافذة تسجيل عملية سريعة'}
+                        className="w-full max-w-[480px] border shadow-2xl max-h-[92vh] overflow-y-auto"
                         style={{ background: C.card, borderColor: C.bHot }}>
                         <div className="flex items-center justify-between px-5 py-[15px] border-b sticky top-0 z-10" style={{ borderColor: C.b, background: C.card2 }}>
                             <div className={`${F.head} text-[0.92rem] font-bold tracking-[3px] uppercase flex items-center gap-2`} style={{ color: mode === 'transfer' ? C.cyan : C.green }}>
                                 {mode === 'transfer' ? <><IcoSwap /> تحويل سريع</> : <><IcoBolt /> عملية سريعة</>}
                             </div>
-                            <button type="button" onClick={() => setOpen(false)}
+                            <button type="button" onClick={close} aria-label="إغلاق النافذة"
                                 className={`${F.mono} w-[30px] h-[30px] flex items-center justify-center border transition-colors hover:border-[var(--hcb)] hover:text-[var(--hc)]`}
                                 style={{ borderColor: C.b, color: C.t2, '--hc': C.red, '--hcb': `${C.red}88` }}>✕</button>
                         </div>

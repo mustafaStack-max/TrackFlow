@@ -33,6 +33,7 @@ function BudgetCard({ b, onEdit, onDelete }) {
     const width = Math.min(b.pct, 100);
     return (
         <div className="relative overflow-hidden border p-4 transition-all duration-200 hover:-translate-y-px"
+            aria-label={`ميزانية ${b.name}: ${st.label}، مصروف ${b.pct} بالمئة`}
             style={{ background: C.card, borderColor: C.b }}>
             <div className="absolute top-0 left-0 right-0 h-[2px]" style={{ background: b.color }} />
             <div className="flex items-start justify-between gap-2 mt-1 mb-3">
@@ -47,14 +48,14 @@ function BudgetCard({ b, onEdit, onDelete }) {
                     )}
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
-                    <button type="button" title="تعديل" onClick={() => onEdit(b)}
+                    <button type="button" title="تعديل" aria-label={`تعديل ميزانية ${b.name}`} onClick={() => onEdit(b)}
                         className="flex h-7 w-7 items-center justify-center border transition-colors"
                         style={{ borderColor: C.b, color: C.t3 }}
                         onMouseEnter={e => { e.currentTarget.style.color = C.gold; e.currentTarget.style.borderColor = `${C.gold}66`; }}
                         onMouseLeave={e => { e.currentTarget.style.color = C.t3; e.currentTarget.style.borderColor = C.b; }}>
                         <IcoEdit />
                     </button>
-                    <button type="button" title="حذف" onClick={() => onDelete(b)}
+                    <button type="button" title="حذف" aria-label={`حذف ميزانية ${b.name}`} onClick={() => onDelete(b)}
                         className="flex h-7 w-7 items-center justify-center border transition-colors"
                         style={{ borderColor: C.b, color: C.t3 }}
                         onMouseEnter={e => { e.currentTarget.style.color = C.red; e.currentTarget.style.borderColor = `${C.red}66`; }}
@@ -63,7 +64,9 @@ function BudgetCard({ b, onEdit, onDelete }) {
                     </button>
                 </div>
             </div>
-            <div className="h-2 overflow-hidden rounded-full mb-2" style={{ background: `${st.color}14` }}>
+            <div className="h-2 overflow-hidden rounded-full mb-2" style={{ background: `${st.color}14` }}
+                role="progressbar" aria-valuenow={Math.round(b.pct)} aria-valuemin={0} aria-valuemax={100}
+                aria-label={`نسبة استهلاك ميزانية ${b.name}`}>
                 <div className="h-full rounded-full transition-all duration-700"
                     style={{ width: `${width}%`, background: `linear-gradient(90deg, ${b.color}, ${st.color})` }} />
             </div>

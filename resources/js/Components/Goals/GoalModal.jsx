@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import useFocusTrap from '@/shared/hooks/useFocusTrap';
 import { useForm } from '@inertiajs/react';
 import { COLORS as C, FONT as F } from '@/shared/lib/theme';
 import { fmtMAD } from '@/shared/lib/format';
@@ -13,6 +14,11 @@ const PALETTE = ['#22d3aa', '#eab308', '#38bdf8', '#f472b6', '#f97316', '#a78bfa
  */
 export default function GoalModal({ open, onClose, goal, accounts = [] }) {
     const isEdit = !!goal;
+
+    /* a11y: حصر التركز داخل النافذة + إعادته لفاتحها — يُستدعى
+       دائمًا (قواعد Hooks) حتى وهو مغلق */
+    const trap = useFocusTrap(open);
+    const close = () => { trap.restoreFocus(); onClose(); };
 
     const { data, setData, post, put, processing, errors, reset, clearErrors } = useForm({
         name: goal?.name ?? '',
@@ -65,8 +71,10 @@ export default function GoalModal({ open, onClose, goal, accounts = [] }) {
 
     return (
         <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
-            onClick={(e) => e.target === e.currentTarget && onClose()}>
-            <div className="w-full max-w-[520px] border shadow-2xl max-h-[90vh] overflow-y-auto"
+            onClick={(e) => e.target === e.currentTarget && close()}>
+            <div ref={trap.ref} role="dialog" aria-modal="true"
+                aria-label={isEdit ? 'نافذة تعديل الهدف المالي' : 'نافذة إنشاء هدف مالي جديد'}
+                className="w-full max-w-[520px] border shadow-2xl max-h-[90vh] overflow-y-auto"
                 style={{ background: C.card, borderColor: C.bHot }}>
 
                 {/* Header */}
@@ -74,7 +82,7 @@ export default function GoalModal({ open, onClose, goal, accounts = [] }) {
                     <div className={`${F.head} text-[0.85rem] font-bold tracking-[3px] uppercase`} style={{ color: C.green }}>
                         {isEdit ? 'تعديل الهدف' : 'هدف جديد'}
                     </div>
-                    <button type="button" onClick={onClose}
+                    <button type="button" onClick={close} aria-label="إغلاق نافذة الهدف"
                         className="flex h-7 w-7 items-center justify-center border transition-colors"
                         style={{ borderColor: C.b, color: C.t3 }}
                         onMouseEnter={(e) => { e.currentTarget.style.color = C.red; e.currentTarget.style.borderColor = `${C.red}66`; }}
@@ -193,7 +201,7 @@ export default function GoalModal({ open, onClose, goal, accounts = [] }) {
 
                     {/* Actions */}
                     <div className="flex gap-2 pt-1">
-                        <button type="button" onClick={onClose}
+                        <button type="button" onClick={close}
                             className={`${F.head} flex-1 border py-2.5 text-[0.75rem] font-bold tracking-[1.5px] uppercase transition-colors hover:bg-white/[0.04]`}
                             style={{ borderColor: C.b, color: C.t3 }}>
                             إلغاء

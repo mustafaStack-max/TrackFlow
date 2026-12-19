@@ -3,6 +3,7 @@ import { useForm } from '@inertiajs/react';
 import { router } from '@inertiajs/react';
 import { COLORS as C, FONT as F } from '@/shared/lib/theme';
 import { fmtMAD } from '@/shared/lib/format';
+import useFocusTrap from '@/shared/hooks/useFocusTrap';
 
 const IcoClose = (p) => (<svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" {...p}><path d="M5 5l10 10M15 5L5 15" strokeLinecap="round" /></svg>);
 
@@ -11,6 +12,10 @@ const IcoClose = (p) => (<svg width="14" height="14" viewBox="0 0 20 20" fill="n
  * يعرض المتبقي ويقترح إكمال المبلغ المتبقي بضغطة.
  */
 export default function ContributeModal({ goal, onClose }) {
+    /* a11y: حصر التركز + إعادته — يُستدعى دائمًا (قواعد Hooks) */
+    const trap = useFocusTrap(!!goal);
+    const close = () => { trap.restoreFocus(); onClose(); };
+
     const { data, setData, post, processing, errors, reset, clearErrors } = useForm({
         amount: '',
     });
@@ -38,8 +43,10 @@ export default function ContributeModal({ goal, onClose }) {
 
     return (
         <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
-            onClick={(e) => e.target === e.currentTarget && onClose()}>
-            <div className="w-full max-w-[420px] border shadow-2xl max-h-[90vh] overflow-y-auto"
+            onClick={(e) => e.target === e.currentTarget && close()}>
+            <div ref={trap.ref} role="dialog" aria-modal="true"
+                aria-label={`نافذة الإيداع في هدف ${goal.name}`}
+                className="w-full max-w-[420px] border shadow-2xl max-h-[90vh] overflow-y-auto"
                 style={{ background: C.card, borderColor: C.bHot }}>
 
                 {/* Header */}
@@ -47,7 +54,7 @@ export default function ContributeModal({ goal, onClose }) {
                     <div className={`${F.head} text-[0.85rem] font-bold tracking-[3px] uppercase`} style={{ color: C.cyan }}>
                         إيداع في الهدف
                     </div>
-                    <button type="button" onClick={onClose}
+                    <button type="button" onClick={close} aria-label="إغلاق نافذة الإيداع"
                         className="flex h-7 w-7 items-center justify-center border transition-colors"
                         style={{ borderColor: C.b, color: C.t3 }}
                         onMouseEnter={(e) => { e.currentTarget.style.color = C.red; e.currentTarget.style.borderColor = `${C.red}66`; }}
@@ -108,7 +115,7 @@ export default function ContributeModal({ goal, onClose }) {
 
                     {/* Actions */}
                     <div className="flex gap-2 pt-1">
-                        <button type="button" onClick={onClose}
+                        <button type="button" onClick={close}
                             className={`${F.head} flex-1 border py-2.5 text-[0.75rem] font-bold tracking-[1.5px] uppercase transition-colors hover:bg-white/[0.04]`}
                             style={{ borderColor: C.b, color: C.t3 }}>
                             إلغاء
