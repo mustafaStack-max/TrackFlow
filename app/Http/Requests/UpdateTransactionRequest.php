@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class UpdateTransactionRequest extends FormRequest
 {
@@ -23,8 +24,9 @@ class UpdateTransactionRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'category_id' => 'required|exists:categories,id',
-            'account_id' => 'required|exists:accounts,id',
+            /* ★ exists محصور بالمستخدم — نفس عقد Store: ملكية الصف شرط الوجود */
+            'category_id' => ['required', Rule::exists('categories', 'id')->where('user_id', $this->user()->id)],
+            'account_id' => ['required', Rule::exists('accounts', 'id')->where('user_id', $this->user()->id)],
             'type' => 'required|in:expense,income',
             'description' => 'nullable|string|max:255',
             'amount' => 'required|numeric',

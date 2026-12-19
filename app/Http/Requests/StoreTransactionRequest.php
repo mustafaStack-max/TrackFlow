@@ -24,8 +24,10 @@ class StoreTransactionRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'category_id'      => ['required', 'integer', 'exists:categories,id'],
-            'account_id'       => ['required', 'integer', 'exists:accounts,id'],
+            /* ★ exists محصور بالمستخدم: مرجع حساب/فئة مستخدم آخر = خطأ
+               تحقق (422) لا 500/403 — القاعدة تفحص ملكية الصف لا وجوده فقط */
+            'category_id'      => ['required', 'integer', Rule::exists('categories', 'id')->where('user_id', $this->user()->id)],
+            'account_id'       => ['required', 'integer', Rule::exists('accounts', 'id')->where('user_id', $this->user()->id)],
             'type'             => ['required', 'string', Rule::in(['expense', 'income'])],
             'description'      => ['nullable', 'string', 'max:255'],
             'amount'           => ['required', 'numeric', 'gt:0'],
