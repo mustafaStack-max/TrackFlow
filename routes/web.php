@@ -9,6 +9,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DrilldownController;
 use App\Http\Controllers\DataBackupController;
 use App\Http\Controllers\GoalController;
+use App\Http\Controllers\GlobalSearchController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\RecurringOccurrenceController;
@@ -148,6 +149,15 @@ Route::middleware('auth')->group(function () {
 
     Route::get('analytics', [AnalyticsController::class, 'index'])
         ->name('analytics.index');
+
+    /*
+    |----------------------------------------------------------------------
+    | Global Search (Ctrl+K) — بحث محلي فوري في بيانات المستخدم
+    |----------------------------------------------------------------------
+    */
+
+    Route::get('search', GlobalSearchController::class)
+        ->name('search');
 
     Route::get('settings', [SettingsController::class, 'index'])
         ->name('settings.index');

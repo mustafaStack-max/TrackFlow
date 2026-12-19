@@ -4,6 +4,7 @@ import Sidebar from '@/Components/Sidebar';
 import QuickAddTransaction from '@/Components/QuickAddTransaction';
 import { COLORS as C, FONT as F, getTheme, toggleTheme } from '@/shared/lib/theme';
 import useNotifications from '@/shared/hooks/useNotifications';
+import useGlobalSearch from '@/shared/hooks/useGlobalSearch';
 import ToastStack from '@/shared/ui/ToastStack';
 import { FlashToast } from '@/shared/ui/ToastCard';
 import NotificationCenter from '@/shared/ui/NotificationCenter';
@@ -39,6 +40,9 @@ export default function AuthenticatedLayout({ children }) {
     const notifRef = useRef(null);
     const menuRef = useRef(null);
     const searchRef = useRef(null);
+
+    /* ★ البحث الشامل الفعلي (Ctrl+K) — نفس حالة فتح النافذة */
+    const search = useGlobalSearch();
 
     /* ★ صوت تنبيه خفيف عند وصول إشعار جديد */
     const playNotifSound = () => {
@@ -234,28 +238,73 @@ export default function AuthenticatedLayout({ children }) {
                 </main>
             </div>
 
-            {/* ★ نافذة البحث */}
+            {/* ★ نافذة البحث الشامل (Ctrl+K) — نتائج حقيقية من /search */}
             {searchOpen && (
                 <div className="fixed inset-0 z-[500] flex items-start justify-center bg-black/70 px-4 pt-[12vh]"
-                    onMouseDown={(e) => { if (e.target === e.currentTarget) setSearchOpen(false); }}>
+                    onMouseDown={(e) => { if (e.target === e.currentTarget) { setSearchOpen(false); search.setQuery(''); } }}>
                     <div className="w-full max-w-[600px] border shadow-2xl" style={{ background: C.card, borderColor: C.bHot }}>
                         <div className="flex items-center gap-3 border-b px-4" style={{ borderColor: C.b }}>
                             <span style={{ color: C.t4 }}><IcoSearch /></span>
                             <input ref={searchRef} autoFocus type="text" placeholder="ابحث في TrackFlow..."
+                                value={search.query}
+                                onChange={(e) => search.setQuery(e.target.value)}
                                 className={`${F.ar} h-12 flex-1 bg-transparent text-[0.8rem] outline-none`} style={{ color: C.t1 }} />
-                            <button type="button" onClick={() => setSearchOpen(false)} className={`${F.mono} text-[0.58rem] border px-1.5 py-0.5`} style={{ borderColor: C.b, color: C.t4 }}>ESC</button>
+                            {search.loading && (
+                                <span className={`${F.mono} animate-pulse text-[0.58rem]`} style={{ color: C.cyan }}>...</span>
+                            )}
+                            <button type="button" onClick={() => { setSearchOpen(false); search.setQuery(''); }} className={`${F.mono} text-[0.58rem] border px-1.5 py-0.5`} style={{ borderColor: C.b, color: C.t4 }}>ESC</button>
                         </div>
-                        <div className="p-4">
-                            <div className={`${F.mono} mb-2.5 text-[0.58rem] tracking-[2px]`} style={{ color: C.t4 }}>// وصول سريع</div>
-                            <div className="grid gap-2 sm:grid-cols-2">
-                                {['آخر المعاملات', 'الحسابات', 'الميزانية الشهرية', 'التحليلات'].map((item) => (
-                                    <button key={item} type="button"
-                                        className={`${F.ar} border px-3 py-2.5 text-start text-[0.72rem] transition-colors hover:bg-white/[0.04]`}
-                                        style={{ borderColor: C.b, color: C.t2, background: C.card2 }}>
-                                        {item}
-                                    </button>
-                                ))}
-                            </div>
+                        <div className="max-h-[50vh] overflow-y-auto p-4">
+                            {search.query.trim().length < 2 ? (
+                                <>
+                                    <div className={`${F.mono} mb-2.5 text-[0.58rem] tracking-[2px]`} style={{ color: C.t4 }}>// وصول سريع</div>
+                                    <div className="grid gap-2 sm:grid-cols-2">
+                                        {[['آخر المعاملات', '/transactions'], ['الحسابات', '/accounts'], ['الميزانية الشهرية', '/budgets'], ['التحليلات', '/analytics']].map(([item, href]) => (
+                                            <button key={item} type="button" onClick={() => { setSearchOpen(false); router.get(href); }}
+                                                className={`${F.ar} border px-3 py-2.5 text-start text-[0.72rem] transition-colors hover:bg-white/[0.04]`}
+                                                style={{ borderColor: C.b, color: C.t2, background: C.card2 }}>
+                                                {item}
+                                            </button>
+                                        ))}
+                                    </div>
+                                    <div className={`${F.mono} mt-3 text-[0.56rem]`} style={{ color: C.t4 }}>
+                                        // اكتب حرفين أو أكثر للبحث في معاملاتك وحساباتك وفئاتك وأهدافك
+                                    </div>
+                                </>
+                            ) : search.error ? (
+                                <div className={`${F.ar} py-6 text-center text-[0.72rem]`} style={{ color: C.red }}>
+                                    تعذر البحث — تحقق من الاتصال ثم أعد المحاولة.
+                                </div>
+                            ) : search.loading ? (
+                                <div className={`${F.ar} py-6 text-center text-[0.72rem]`} style={{ color: C.t4 }}>
+                                    جارٍ البحث...
+                                </div>
+                            ) : search.results.length === 0 ? (
+                                <div className={`${F.ar} py-6 text-center text-[0.72rem]`} style={{ color: C.t4 }}>
+                                    لا نتائج مطابقة لـ«{search.query}».
+                                </div>
+                            ) : (
+                                <div className="flex flex-col gap-1.5">
+                                    {search.results.map((r) => (
+                                        <button key={`${r.kind}-${r.href}`} type="button"
+                                            onClick={() => { setSearchOpen(false); router.get(r.href); }}
+                                            className="flex items-center justify-between gap-3 border px-3 py-2.5 text-start transition-colors hover:bg-white/[0.04]"
+                                            style={{ borderColor: C.b, background: C.card2 }}>
+                                            <span className="min-w-0 flex-1">
+                                                <span className={`${F.ar} block truncate text-[0.74rem] font-medium`} style={{ color: C.t1 }}>
+                                                    {r.title}
+                                                </span>
+                                                <span className={`${F.mono} block text-[0.56rem]`} style={{ color: C.t4 }}>
+                                                    {r.subtitle}{r.date ? ` · ${r.date}` : ''}
+                                                </span>
+                                            </span>
+                                            <span className={`${F.mono} shrink-0 border px-1.5 py-0.5 text-[0.54rem]`} style={{ borderColor: C.b, color: C.cyan }}>
+                                                {r.kind === 'transaction' ? 'معاملة' : r.kind === 'account' ? 'حساب' : r.kind === 'category' ? 'فئة' : 'هدف'}
+                                            </span>
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
                         </div>
                     </div>
                 </div>
