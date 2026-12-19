@@ -13,6 +13,7 @@ import { fmtAxis, fmtMAD } from '@/shared/lib/format';
 import {
   bucketCategorySeries,
   groupMinorCategories,
+  OTHER_KEY,
   soloSelection,
 } from '@/shared/lib/analytics';
 import {
@@ -91,21 +92,18 @@ export default function CategoryFlowChart({ categoryFlow, granularity = 'day', o
   };
 
   /* ★ نزول التفاصيل — نقرة جزء فئة داخل عمود فترة تفتح معاملاتها.
-     Bar المكدس يرسل (data, index) عبر useMouseClickItemDispatch؛
-     dataKey يحمل فئة الجزء (cat_<id>) و entry.date فترة النقرة.
+     توقيع حدث Bar في recharts 3.x هو (data, index, event):
+     الوسيط الثالث حدثُ فأرة لا كائن سياق — لا dataKey فيه.
+     الحل: إغلاق لكل Bar يعرف فئته بنفسه (dataKey ثابت عند البناء)،
+     والبيانات تأتي من وسيط data (payload = صف الباكت).
      «أخرى» (OTHER_KEY) تجميع لعدة فئات صغيرة — لا نزول دقيق لها. */
-  const handleBarClick = (entry, _index, context) => {
+  const handleBarClick = (cat) => (entry) => {
     if (!onDrill) return;
 
-    const dataKey = String(context?.dataKey ?? '');
-    if (!dataKey.startsWith('cat_')) return;
-
-    const catId = dataKey.slice(4);
-    if (catId === 'other') return;
+    if (String(cat.id) === OTHER_KEY) return;
 
     const datum = entry?.payload ?? entry;
-    const cat = series.find((s) => String(s.id) === catId);
-    if (!datum?.date || !cat) return;
+    if (!datum?.date) return;
 
     onDrill({
       kind: 'category',
@@ -308,7 +306,7 @@ export default function CategoryFlowChart({ categoryFlow, granularity = 'day', o
                 radius={[4, 4, 0, 0]}
                 maxBarSize={32}
                 cursor={onDrill ? 'pointer' : undefined}
-                onClick={onDrill ? handleBarClick : undefined}
+                onClick={onDrill ? handleBarClick(s) : undefined}
               />
             ))}
           </BarChart>
