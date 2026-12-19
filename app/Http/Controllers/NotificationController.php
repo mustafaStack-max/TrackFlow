@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Middleware\HandleInertiaRequests;
 use App\Support\NotificationPresenter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -52,6 +53,10 @@ class NotificationController extends Controller
 
         $user->unreadNotifications()->update(['read_at' => now()]);
 
+        /* ★ إخلاء حصة Inertia — عدّاد الجرس المشترك تصلّب الآن
+           على صفر بينما الكاش يقول غير ذلك */
+        HandleInertiaRequests::forgetShareCache($user->id);
+
         if ($request->expectsJson()) {
             $fresh = $user->notifications()->latest()->take(self::MAX_LIMIT)->get();
 
@@ -76,6 +81,9 @@ class NotificationController extends Controller
             ->findOrFail($notificationId);
 
         $notification->markAsRead();
+
+        /* ★ إخلاء حصة Inertia — عدّاد الجرس المشترك نزل واحدًا */
+        HandleInertiaRequests::forgetShareCache($request->user()->id);
 
         if ($request->expectsJson()) {
             return response()->json([

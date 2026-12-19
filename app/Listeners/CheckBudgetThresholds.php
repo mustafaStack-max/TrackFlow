@@ -43,6 +43,10 @@ class CheckBudgetThresholds
             ]);
 
             $user->notify(new BudgetAlert($item['name'], $item, $level));
+
+            /* ★ إخلاء حصة Inertia — إشعار جديد يرفع عدّاد الجرس
+               المشترك، والكاش يقول رقمًا أقدم */
+            \App\Http\Middleware\HandleInertiaRequests::forgetShareCache($user->id);
         }
     }
 }

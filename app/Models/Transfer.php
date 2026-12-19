@@ -41,6 +41,15 @@ class Transfer extends Model
                 $t->uuid = (string) Str::uuid();
             }
         });
+
+        /* ★ إخلاء حصة Inertia المشتركة — التحويل يحرّف الأرصدة
+           (ملخص الأصول) فيُخلي حصة صاحبه */
+        $invalidate = fn (Transfer $t) => $t->user_id
+            ? \App\Http\Middleware\HandleInertiaRequests::forgetShareCache($t->user_id)
+            : null;
+        static::created($invalidate);
+        static::updated($invalidate);
+        static::deleted($invalidate);
     }
 
     /* ─────────── العلاقات ─────────── */

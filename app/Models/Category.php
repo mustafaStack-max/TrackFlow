@@ -8,15 +8,32 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Category extends Model
 {
-    use HasFactory , SoftDeletes ; 
+    use HasFactory , SoftDeletes ;
 
-    protected $fillable = [ 
+    protected $fillable = [
         "user_id" ,
         'name' ,
         "icon" ,
         "color_hex" ,
         "is_system"
     ];
+
+    protected static function booted(): void
+    {
+        /* ★ إخلاء حصة Inertia المشتركة — الفئات تُغذي منتقي
+           الإضافة السريعة (quickAdd) في كل صفحة.
+           الفئة النظامية مشتركة (user_id فارغ) — نُخلي حينها
+           حصص الجميع بسلامة، وهي عملية نادرة */
+        static::created(fn (Category $c) => $c->user_id
+            ? \App\Http\Middleware\HandleInertiaRequests::forgetShareCache($c->user_id)
+            : null);
+        static::updated(fn (Category $c) => $c->user_id
+            ? \App\Http\Middleware\HandleInertiaRequests::forgetShareCache($c->user_id)
+            : null);
+        static::deleted(fn (Category $c) => $c->user_id
+            ? \App\Http\Middleware\HandleInertiaRequests::forgetShareCache($c->user_id)
+            : null);
+    }
 
     public function user ()
     {

@@ -49,6 +49,15 @@ class Transaction extends Model
         static::created($fire);
         static::updated($fire);
         static::deleted($fire);
+
+        /* ★ إخلاء حصة Inertia المشتركة — المعاملة تعدّل عدادات
+           التنقل وملخص الأصول وبيانات الإضافة السريعة */
+        $invalidate = fn (Transaction $t) => $t->user_id
+            ? \App\Http\Middleware\HandleInertiaRequests::forgetShareCache($t->user_id)
+            : null;
+        static::created($invalidate);
+        static::updated($invalidate);
+        static::deleted($invalidate);
     }
 
     public function user ()

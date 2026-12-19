@@ -37,6 +37,18 @@ class Account extends Model
                 $account->uuid = (string) Str::uuid();
             }
         });
+
+        /* ★ إخلاء حصة Inertia المشتركة — الحساب وحذفه يعدّلان
+           ملخص الأصول وعدّادات التنقل وبيانات الإضافة السريعة.
+           ملاحظة: increment/decrement لا يطلقان أحداث النموذج،
+           لكن كل مسارات الرصيد تُخلي عبر حدث Transaction المناسب
+           (المعاملة تُنشأ/تُحدَّث مع الأرصدة في نفس العملية) */
+        $invalidate = fn (Account $a) => $a->user_id
+            ? \App\Http\Middleware\HandleInertiaRequests::forgetShareCache($a->user_id)
+            : null;
+        static::created($invalidate);
+        static::updated($invalidate);
+        static::deleted($invalidate);
     }
 
     public function user ()
