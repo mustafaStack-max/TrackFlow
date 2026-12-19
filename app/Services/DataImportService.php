@@ -6,10 +6,29 @@ use App\Models\Account;
 use App\Models\Budget;
 use App\Models\Category;
 use App\Models\Transaction;
+use App\Models\Transfer;
 use App\Models\User;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
+/**
+ * ★ استيراد نسخة احتياطية — بناء الأرصدة من التاريخ لا من الملف.
+ *
+ * المشكلة القديمة: كان الاستيراد ينسخ عمود balance من الملف كما هو
+ * وينشئ المعاملات عبر Transaction::updateOrCreate متجاوزًا
+ * TransactionService — فيصبح رصيد الحساب رقًما ميتًا لا يعكس المعاملات،
+ * وأول معاملة يدوية بعده تفسد "خط الرصيد" إلى الأبد.
+ *
+ * المسار الصحيح (نفس فلسفة الخدمات اليدوية):
+ * 1. الحسابات تُستورد برصيد 0 (بيانات وصفية فقط: الاسم/النوع/العملة...).
+ * 2. المعاملات والتحويلات تُستورد كصفوف خام بأحداثها التاريخية.
+ * 3. الرصيد يُعاد بناؤه = Σ المعاملات (دخل−مصروف) + أثر التحويلات
+ *    (−amount−fee للمصدر / +amount للمستقبِل).
+ * 4. الفرق بين رصيد الملف والرصيد المبني يُدرج كمعاملة "تسوية استيراد"
+ *    بتاريخ أقدم من كل شيء — فيبقى رصيد الملف محترَمًا وكذوب التاريخ
+ *    دقيقًا في آن واحد، وأي تعديل/حذف لاحق يعمل بالمنطق نفسه.
+ */
 class DataImportService
 {
     public function import(User $user, array $payload): void
@@ -20,10 +39,13 @@ class DataImportService
         DB::transaction(function () use ($user, $payload) {
             $categoryMap = $this->importCategories($user, $payload['categories'] ?? []);
             $accountMap  = $this->importAccounts($user, $payload['accounts'] ?? []);
-            
+
             $this->importTransactions($user, $payload['transactions'] ?? [], $accountMap, $categoryMap);
             $this->importTransfers($user, $payload['transfers'] ?? [], $accountMap);
             $this->importBudgets($user, $payload['budgets'] ?? [], $categoryMap);
+
+            /* ★ قلب الإصلاح: الأرصدة تُشتق من التاريخ المستورد */
+            $this->rebuildBalances($user, $accountMap, $payload['accounts'] ?? []);
         });
     }
 
@@ -52,7 +74,7 @@ class DataImportService
     private function importCategories(User $user, array $categories): array
     {
         $map = [];
-        
+
         foreach ($categories as $cat) {
             $cat = $this->normalizeKeys($cat); // حماية إضافية
             $oldId = $cat['id'] ?? null;
@@ -101,14 +123,18 @@ class DataImportService
                 $map[$oldId] = $newCat->id;
             }
         }
-        
+
         return $map;
     }
 
+    /**
+     * ★ الحسابات تُستورد بلا رصيد — البيانات الوصفية فقط.
+     * balance الملف يُستخدم لاحقًا كهدف للتسوية الافتتاحية في rebuildBalances.
+     */
     private function importAccounts(User $user, array $accounts): array
     {
         $map = [];
-        
+
         foreach ($accounts as $acc) {
             $acc = $this->normalizeKeys($acc);
             $oldId = $acc['id'] ?? null;
@@ -120,10 +146,10 @@ class DataImportService
                 ->where('user_id', $user->id)
                 ->first();
 
+            /* لا balance هنا — الرصيد يُبنى من التاريخ بعد الاستيراد */
             $accountData = [
                 'name' => $acc['name'],
                 'type' => $acc['type'],
-                'balance' => $acc['balance'] ?? 0,
                 'currency' => $acc['currency'] ?? 'MAD',
                 'color_hex' => $acc['color_hex'] ?? '#00e676',
                 'is_active' => $acc['is_active'] ?? true,
@@ -136,11 +162,12 @@ class DataImportService
                 $newAcc = Account::create(array_merge($accountData, [
                     'uuid' => $uuid,
                     'user_id' => $user->id,
+                    'balance' => 0,
                 ]));
                 $map[$oldId] = $newAcc->id;
             }
         }
-        
+
         return $map;
     }
 
@@ -185,7 +212,7 @@ class DataImportService
 
     /**
      * ★ استيراد التحويلات — الربط عبر خريطة الحسابات القديمة→الجديدة.
-     * التحويلات لا تعيد حساب الأرصدة (تُستورد كما هي مثل المعاملات).
+     * صفوف خام مثل المعاملات؛ أثرها على الأرصدة يُحسب في rebuildBalances.
      */
     private function importTransfers(User $user, array $transfers, array $accountMap): void
     {
@@ -213,7 +240,7 @@ class DataImportService
                 'transfer_date' => $tr['transfer_date'] ?? now(),
             ];
 
-            \App\Models\Transfer::updateOrCreate(
+            Transfer::updateOrCreate(
                 ['uuid' => $tr['uuid']],
                 $data
             );
@@ -252,5 +279,82 @@ class DataImportService
                 $budgetData
             );
         }
+    }
+
+    /**
+     * ★ إعادة بناء أرصدة الحسابات من التاريخ المستورد.
+     *
+     * لكل حساب: الرصيد المبني = Σ(دخل−مصروف المعاملات)
+     *                            + Σ(تحويلات واردة−صادرة مع رسومها).
+     * ثم الفرق عن رصيد الملف يُدرج كمعاملة "تسوية استيراد" بتاريخ
+     * أقدم من أقدم معاملة مستوردة — كأنها "رصيد ما قبل التاريخ المسجل".
+     */
+    private function rebuildBalances(User $user, array $accountMap, array $rawAccounts): void
+    {
+        $earliest = $this->earliestImportedDate($user);
+
+        /* رصيد الملف لكل حساب جديد عبر خريطة oldId→newId */
+        $fileBalances = [];
+        foreach ($rawAccounts as $acc) {
+            $acc = $this->normalizeKeys($acc);
+            $oldId = $acc['id'] ?? null;
+            $newId = $accountMap[$oldId] ?? null;
+            if ($newId !== null) {
+                $fileBalances[$newId] = (float) ($acc['balance'] ?? 0);
+            }
+        }
+
+        $accounts = Account::where('user_id', $user->id)
+            ->whereIn('id', array_values($accountMap))
+            ->get()
+            ->keyBy('id');
+
+        foreach ($accounts as $account) {
+            $built = (float) $user->transactions()
+                ->where('account_id', $account->id)
+                ->sum(DB::raw("CASE WHEN type = 'income' THEN amount ELSE -amount END"));
+
+            $built += (float) $user->transfers()
+                ->where('to_account_id', $account->id)
+                ->sum('amount');
+
+            $built -= (float) $user->transfers()
+                ->where('from_account_id', $account->id)
+                ->sum(DB::raw('amount + fee'));
+
+            $target = $fileBalances[$account->id] ?? 0.0;
+            $delta = round($target - $built, 2);
+
+            /* التسوية الافتتاحية — فقط حين يفرق التاريخ عن رصيد الملف */
+            if (abs($delta) >= 0.01) {
+                Transaction::create([
+                    'user_id' => $user->id,
+                    'account_id' => $account->id,
+                    'category_id' => null,
+                    'type' => $delta > 0 ? 'income' : 'expense',
+                    'description' => 'تسوية استيراد — رصيد ما قبل التاريخ المسجل',
+                    'amount' => abs($delta),
+                    'currency' => $account->currency,
+                    'transaction_date' => $earliest->copy()->subDay()->startOfDay(),
+                    'payment_method' => 'other',
+                    'notes' => 'معاملة افتتاحية يولدها الاستيراد ليطابق الرصيد تاريخ المعاملات.',
+                ]);
+            }
+
+            $account->update(['balance' => $target]);
+        }
+    }
+
+    /**
+     * أقدم تاريخ بين المعاملات والتحويلات المستوردة — تاريخ التسوية قبله بيوم.
+     */
+    private function earliestImportedDate(User $user): Carbon
+    {
+        $txMin = $user->transactions()->min('transaction_date');
+        $trMin = $user->transfers()->min('transfer_date');
+
+        $min = collect([$txMin, $trMin])->filter()->min();
+
+        return $min ? Carbon::parse($min) : now();
     }
 }
