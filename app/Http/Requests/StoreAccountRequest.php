@@ -23,8 +23,10 @@ class StoreAccountRequest extends FormRequest
      */
     public function rules(): array
     {
+        /* ★ unique محصور بالمستخدم: مستخدمان يجوز لهما حساب "نقدية" لكل منهما —
+           القاعدة القديمة كانت عالمية فتحجب الاسم على الجميع */
         return [
-            "name" => ['string' , 'required' , 'max:100' , 'unique:accounts,name'] ,
+            "name" => ['string' , 'required' , 'max:100' , Rule::unique('accounts', 'name')->where('user_id', $this->user()->id)] ,
             "uuid" => ['string' ] ,
             "type" => ['string' , 'required'  , Rule::in(['cash','bank','card','savings','other'])] ,
             'balance'=> ['numeric' , 'required'] ,

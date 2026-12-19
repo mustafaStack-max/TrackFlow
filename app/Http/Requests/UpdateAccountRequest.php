@@ -23,9 +23,14 @@ class UpdateAccountRequest extends FormRequest
      */
     public function rules(): array
     {
+        /* ★ unique محصور بالمستخدم + تجاهل id الحالي: تعديل الحساب باسمه
+           نفسه (أو تعديل حقول أخرى فقط) يجب أن يمر — القاعدة القديمة
+           كانت ترفض لأن الاسم موجود سلفًا (هو نفسه!) */
         return [
-            "name" => ['string'  , 'max:100'] ,
-            "uuid" => ['string' , 'unique:accounts,uuid'] ,
+            "name" => ['string' , 'max:100' , Rule::unique('accounts', 'name')
+                ->where('user_id', $this->user()->id)
+                ->ignore($this->route('account')?->id)] ,
+            "uuid" => ['string' , Rule::unique('accounts', 'uuid')->ignore($this->route('account')?->id)] ,
             "type" => ['string'   , Rule::in(['cash','bank','card','savings','other'])] ,
             'balance'=> ['numeric' ] ,
             'currency' =>  [ 'nullable' , 'string' , 'size:3'] ,
