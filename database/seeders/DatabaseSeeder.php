@@ -21,6 +21,10 @@ class DatabaseSeeder extends Seeder
     {
         // User::factory(10)->create();
 
+        /* ★ الفئات النظامية المشتركة قبل كل شيء — بدونها يفتح مستخدم
+           جديد منتقي الفئات على قائمة شبه فارغة (see SystemCategorySeeder) */
+        $this->call(SystemCategorySeeder::class);
+
         $user = User::factory()->create([
 
             'username' => 'Mustafa',

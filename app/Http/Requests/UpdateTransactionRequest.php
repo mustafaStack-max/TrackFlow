@@ -24,8 +24,13 @@ class UpdateTransactionRequest extends FormRequest
     public function rules(): array
     {
         return [
-            /* ★ exists محصور بالمستخدم — نفس عقد Store: ملكية الصف شرط الوجود */
-            'category_id' => ['required', Rule::exists('categories', 'id')->where('user_id', $this->user()->id)],
+            /* ★ exists محصور بالمستخدم — نفس عقد Store: ملكية الصف شرط الوجود.
+               الفئات النظامية (is_system، user_id فارغ) مشتركة ومسموحة —
+               نفس عقد StoreBudgetRequest وقائمة forUserWithUsage المعروضة. */
+            'category_id' => ['required', Rule::exists('categories', 'id')->where(function ($query) {
+                $query->where('user_id', $this->user()->id)
+                    ->orWhere('is_system', true);
+            })],
             'account_id' => ['required', Rule::exists('accounts', 'id')->where('user_id', $this->user()->id)],
             'type' => 'required|in:expense,income',
             'description' => 'nullable|string|max:255',

@@ -25,8 +25,13 @@ class StoreTransactionRequest extends FormRequest
     {
         return [
             /* ★ exists محصور بالمستخدم: مرجع حساب/فئة مستخدم آخر = خطأ
-               تحقق (422) لا 500/403 — القاعدة تفحص ملكية الصف لا وجوده فقط */
-            'category_id'      => ['required', 'integer', Rule::exists('categories', 'id')->where('user_id', $this->user()->id)],
+               تحقق (422) لا 500/403 — القاعدة تفحص ملكية الصف لا وجوده فقط.
+               الفئات النظامية (is_system، user_id فارغ) مشتركة ومسموحة —
+               نفس عقد StoreBudgetRequest وقائمة forUserWithUsage المعروضة. */
+            'category_id'      => ['required', 'integer', Rule::exists('categories', 'id')->where(function ($query) {
+                $query->where('user_id', $this->user()->id)
+                    ->orWhere('is_system', true);
+            })],
             'account_id'       => ['required', 'integer', Rule::exists('accounts', 'id')->where('user_id', $this->user()->id)],
             'type'             => ['required', 'string', Rule::in(['expense', 'income'])],
             'description'      => ['nullable', 'string', 'max:255'],

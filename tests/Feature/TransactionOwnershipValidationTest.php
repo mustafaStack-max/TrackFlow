@@ -122,4 +122,54 @@ class TransactionOwnershipValidationTest extends TestCase
         $this->assertSame(1, Transaction::count());
         $this->assertEquals(9950, (float) $this->ownAccount->fresh()->balance);
     }
+
+    /*
+     * ★ الفئة النظامية (is_system، user_id فارغ) مشتركة بين المستخدمين
+     * وتُعرض في منتقي الفئات (forUserWithUsage) — يجب أن يقبلها التحقق.
+     * الثغرة القديمة: exists حصر الوجود بـ user_id فحسب، فاختيار أي
+     * فئة نظامية من المنتقي = «The selected category id is invalid» (422)
+     * بينما فئات الميزانيات (StoreBudgetRequest) تقبلها منذ البداية.
+     */
+    public function test_store_accepts_system_category(): void
+    {
+        $systemCategory = Category::factory()->create([
+            'user_id' => null,
+            'is_system' => true,
+        ]);
+
+        $res = $this->actingAs($this->user)
+            ->post(route('transactions.store'), $this->basePayload() + [
+                'account_id' => $this->ownAccount->id,
+                'category_id' => $systemCategory->id,
+            ]);
+
+        $res->assertSessionDoesntHaveErrors();
+        $this->assertSame(1, Transaction::count());
+        $this->assertSame($systemCategory->id, (int) Transaction::first()->category_id);
+    }
+
+    public function test_update_accepts_system_category(): void
+    {
+        $systemCategory = Category::factory()->create([
+            'user_id' => null,
+            'is_system' => true,
+        ]);
+
+        $tx = Transaction::factory()->create([
+            'user_id' => $this->user->id,
+            'account_id' => $this->ownAccount->id,
+            'category_id' => $this->ownCategory->id,
+            'amount' => 100,
+        ]);
+
+        $res = $this->actingAs($this->user)
+            ->put(route('transactions.update', $tx), $this->basePayload() + [
+                'account_id' => $this->ownAccount->id,
+                'category_id' => $systemCategory->id,
+                'amount' => 100,
+            ]);
+
+        $res->assertSessionDoesntHaveErrors();
+        $this->assertSame($systemCategory->id, (int) $tx->fresh()->category_id);
+    }
 }
