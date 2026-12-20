@@ -19,9 +19,14 @@
         <link rel="preconnect" href="https://fonts.bunny.net">
         <link href="https://fonts.bunny.net/css?family=figtree:400,500,600&display=swap" rel="stylesheet" />
         <link rel="icon" type="image/svg+xml" href="/logo.svg">
-        <link rel="apple-touch-icon" href="/logo-tile.svg">
+        <link rel="apple-touch-icon" href="/icons/icon-192.png">
 
 <meta name="theme-color" content="#eef3f0" media="(prefers-color-scheme: light)">
+
+{{-- ★ PWA (المرحلة 1 من الخطة): بيان التطبيق من مخرجات vite-plugin-pwa —
+     قبلinstallprompt يتحقق كروم من manifest بأيقونة ≥144px + start_url.
+     في dev لا يُبنى الملف فيبقى الرابط غائبًا بلا ضرر (تثبيت إنتاجي فقط). --}}
+<link rel="manifest" href="/build/manifest.webmanifest">
 
 
         <!-- Scripts -->
