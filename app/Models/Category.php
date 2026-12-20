@@ -15,11 +15,20 @@ class Category extends Model
         'name' ,
         "icon" ,
         "color_hex" ,
-        "is_system"
+        "is_system" ,
+        /* ★ مفتاح مزامنة العميل-الخادم — خطة PWA الفصل 2 (المتطلب السابق) */
+        "uuid" ,
     ];
 
     protected static function booted(): void
     {
+        /* ★ uuid يولد قبل الحفظ — نفس عقد بقية الكيانات في المشروع */
+        static::creating(function (Category $c) {
+            if (empty($c->uuid)) {
+                $c->uuid = (string) \Illuminate\Support\Str::uuid();
+            }
+        });
+
         /* ★ إخلاء حصة Inertia المشتركة — الفئات تُغذي منتقي
            الإضافة السريعة (quickAdd) في كل صفحة.
            الفئة النظامية مشتركة (user_id فارغ) — نُخلي حينها

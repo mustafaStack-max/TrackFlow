@@ -42,9 +42,16 @@ export default defineConfig({
                 globPatterns: ['**/*.{js,css,svg,ico,png,woff2}'],
                 navigateFallback: '/',
                 navigateFallbackDenylist: [/\/api\//, /\/sanctum\//, /build\/manifest/],
-                /* بلا runtime caching في هذه المرحلة — قراءة "آخر حالة"
-                   يعرضها Inertia من رد آخر زيارة، لا من شبكة كاش. */
+                /* runtimeCaching فارغ عمدًا — بيانات القراءة عبر Inertia
+                   وطبقة المزامنة، لا كاش شبكة صامتة */
                 runtimeCaching: [],
+                /* ★ المزامنة الخلفية (المرحلة 3): كود الدفع يُدمج في SW
+                   المولّد — يستيقظ بإشارة Background Sync عند عودة الشبكة
+                   ويبوشر الطابور عبر /api/sync بتوكن Sanctum */
+                importScripts: ['/sw-sync.js'],
+                additionalManifestEntries: [
+                    { url: '/sw-sync.js', revision: 'sync-v1' },
+                ],
             },
             devOptions: { enabled: false },
         }),

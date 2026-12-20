@@ -41,6 +41,11 @@ class AuthenticatedSessionController extends Controller
      */
     public function destroy(Request $request): RedirectResponse
     {
+        /* ★ خطة PWA (الفصل 7): إسقاط توكن المزامنة عند الخروج — لا يبقى
+           في الهاتف «مفتاح خلفي» يعمل حتى بعد الخروج. التوكن محصور بقدرة
+           sync فحسب؛ إسقاطه بلا أثر على أي شيء آخر. */
+        $request->user()?->tokens()->where('name', 'sync-token')->delete();
+
         Auth::guard('web')->logout();
 
         $request->session()->invalidate();

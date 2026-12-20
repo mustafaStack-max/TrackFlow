@@ -1,30 +1,27 @@
-// tests/js/offline-sync.test.mjs — اختبارات محرك المزامنة اليدوي (المهمة 3)
+// tests/js/offline-sync.test.mjs — اختبارات محرك المزامنة عبر /api/sync (المهمتان 3+4)
 /*
- * ★ بوابة خروج المرحلة 2: «طائرة نمط مثالي — تسجيل 10 معاملات بلا شبكة،
- * إعادة الشبكة، دفعة يدوية، كلها في الخادم». هنا نختبر منطق الدفع نفسه
- * ضد قاعدة Dexie حقيقية مع mock لطبقة الشبكة (httpRelay):
- *   1. أوامر ناجحة: الصف synced + الأمر يُحذف من الطابور.
- *   2. فشل مؤقت (5xx/0): يبقى retry بمهلة تدرّجية — لا تفريغ بلا تأكيد.
- *   3. 422 تحقق: فشل نهائي (بقايا فاسدة لا تعيد المحاولة للأبد).
- *   4. سيناريو الطائرة: 10 معاملات أوفلاين → دفعة يدوية → 10 pushed.
- *   5. syncStatus: عدّادات الشريط صادقة (الفصل 7: أيقونة الحالة لا تخدع).
+ * ★ عقد المرحلة 3 من الخطة: الدفعة الواحدة ثنائية الاتجاه.
+ *   1. طلب التوكن: /api/sync/token بجلسة الويب (CSRF) ثم Bearer للدفعة.
+ *   2. الدفعة: POST /api/sync { ops: [...] } → verdicts + changes.
+ *   3. applied يفرغ الأمر ويجعل الصف synced؛ skipped-duplicate كذلك.
+ *   4. 401: إعادة إصدار التوكن مرة واحدة ثم محاولة أخيرة.
+ *   5. فشل مؤقت: مهلة تدرّجية — الطابور لا يُفرَّغ إلا بتأكيد الخادم.
+ *   6. conflict: يبقى معلمًا failed لحل المستخدم.
+ *   7. since يتقدم لزمن الخادم بعد كل دفعة ناجحة.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import 'fake-indexeddb/auto';
 
-/* حقن mock لطبقة http قبل استيراد sync.js (ESM: الاعتماد عبر جسر httpRelay) */
+/* عدسة الشبكة: كل fetch يمر هنا */
 const calls = [];
 let responder = null;
-globalThis.__testHttp = { calls, setResponder: (fn) => { responder = fn; } };
+const setResponder = (fn) => { responder = fn; };
 
-const { getDB, writeWithOutbox, OP_CREATE, pendingCount } = await import('../../resources/js/offline/db.js');
-
-/* sync.js يستورد httpRelay → http.js يستهلك fetch مباشرة؛ نستبدل fetch */
 const originalFetch = globalThis.fetch;
-globalThis.fetch = async (url, init) => {
-    calls.push({ url, init });
-    const res = responder ? responder(url, init) : { ok: true, status: 200, json: {} };
+globalThis.fetch = async (url, init = {}) => {
+    calls.push({ url: String(url), init });
+    const res = responder ? responder(String(url), init) : { ok: true, status: 200, json: {} };
     return {
         ok: res.ok,
         status: res.status,
@@ -32,53 +29,134 @@ globalThis.fetch = async (url, init) => {
         json: async () => (res.json ?? {}),
     };
 };
-globalThis.route = () => '/transactions'; // ziggy في المتصفح — stub في node
 
-const { flushOutbox, syncStatus, SYNC_STATUS } = await import('../../resources/js/offline/sync.js');
+/* document غير موجود في node — csrfHeaders تتعامل مع غيابه */
+globalThis.document = undefined;
+
+const { getDB, pendingCount } = await import('../../resources/js/offline/db.js');
+const { flushOutbox, syncStatus, SYNC_STATUS, registerBackgroundSync } = await import('../../resources/js/offline/sync.js');
 const { createTransactionOffline } = await import('../../resources/js/offline/transactionWriter.js');
 
-async function resetDB(name) {
+async function fresh(name) {
     const db = getDB();
     await db.delete();
     await db.open();
     return db;
 }
 
-test('أوامر ناجحة: الصف synced والأمر يُحذف من الطابور', async () => {
-    await resetDB('s1');
-    const { getDB: gdb } = await import('../../resources/js/offline/db.js');
-    const db = gdb();
+/* ── عقد /api/sync الجديد ── */
+
+function okSyncResponse(ops) {
+    return {
+        ok: true, status: 200,
+        json: {
+            verdicts: ops.map((o) => ({ op_id: o.op_id, verdict: 'applied', row: {} })),
+            changes: { transactions: [], accounts: [], categories: [] },
+            server_time: '2026-12-20T12:00:00Z',
+        },
+    };
+}
+
+test('الدفعة عبر /api/sync: توكن أولاً ثم Bearer، والصف synced', async () => {
+    const db = await fresh('a1');
     calls.length = 0;
-    globalThis.__testHttp.setResponder(() => ({ ok: true, status: 200, json: { id: 1 } }));
+    setResponder((url) => {
+        if (url.includes('/api/sync/token')) {
+            return { ok: true, status: 200, json: { token: 'tok-1', expires_at: '2027-01-19T00:00:00Z' } };
+        }
+        if (url.includes('/api/sync')) {
+            const body = JSON.parse(globalThis.__lastBody);
+            return okSyncResponse(body.ops);
+        }
+        return { ok: false, status: 404, json: {} };
+    });
+    /* اعتراض الجسم لكل طلب /api/sync */
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = async (url, init) => {
+        if (String(url).includes('/api/sync') && init.body) globalThis.__lastBody = init.body;
+        return realFetch(url, init);
+    };
 
     const uuid = await createTransactionOffline({
         type: 'expense', category_id: 5, account_id: 3, amount: '150.5',
         description: 'اختبار', transaction_date: '2026-12-20T10:00', payment_method: 'cash',
     });
 
-    assert.equal(await pendingCount(db), 1, 'أمر معلق قبل الدفع');
     const res = await flushOutbox();
 
-    assert.equal(res.pushed, 1);
+    assert.equal(res.pushed, 1, 'أمر واحد مدفوع');
     assert.equal(res.remaining, 0);
-    assert.equal(await pendingCount(db), 0, 'الطابور فرغ بعد تأكيد الخادم');
 
     const row = await db.transactions.get(uuid);
     assert.equal(row.local_status, 'synced', 'الصف synced');
-    assert.ok(row.remote_updated_at, 'طابع الخادم وصل');
+    assert.ok(row.remote_updated_at, 'طابع الخادم مسجل');
 
-    /* الطلب فعلًا حمل الحمولة بصيغة StoreTransactionRequest — والمبلغ
-       عشري بدقة ثابتة (150.5 يُطبَّع 150.50: قاعدة الفصل 5 حرفيًا) */
-    const sent = JSON.parse(calls[0].init.body);
-    assert.equal(sent.type, 'expense');
-    assert.equal(sent.amount, '150.50');
-    assert.equal(sent.category_id, 5);
+    /* الترويسة الفعلية: Bearer للدفعة (لا كوكي) */
+    const syncCall = calls.find((c) => c.url.includes('/api/sync') && !c.url.includes('token'));
+    assert.ok(syncCall, 'طلب الدفعة وصل /api/sync');
+    assert.equal(syncCall.init.headers.Authorization, 'Bearer tok-1', 'توكن Bearer');
+    assert.ok(syncCall.init.headers['Content-Type'].includes('json'));
+
+    /* الحمولة بصيغة عقد الدفعة */
+    const sent = JSON.parse(syncCall.init.body);
+    assert.equal(sent.ops.length, 1);
+    assert.equal(sent.ops[0].entity, 'transactions');
+    assert.equal(sent.ops[0].op, 'create');
+    assert.equal(sent.ops[0].payload.amount, '150.50', 'مبلغ عشري ثابت');
+
+    /* since تقدم لزمن الخادم */
+    const since = await db.meta.get('since');
+    assert.equal(since.value, '2026-12-20T12:00:00Z');
+
+    globalThis.fetch = realFetch;
 });
 
-test('فشل مؤقت: يبقى retry بمهلة تدرّجية — لا تفريغ بلا تأكيد', async () => {
-    const db = await resetDB('s2');
+test('401 مرة واحدة: إعادة إصدار التوكن ثم دفعة ناجحة', async () => {
+    const db = await fresh('a2');
     calls.length = 0;
-    globalThis.__testHttp.setResponder(() => ({ ok: false, status: 500 }));
+    let tokenCalls = 0;
+    let sync401 = true;
+    setResponder((url) => {
+        if (url.includes('/api/sync/token')) {
+            tokenCalls += 1;
+            return { ok: true, status: 200, json: { token: `tok-${tokenCalls}` } };
+        }
+        if (url.includes('/api/sync')) {
+            if (sync401) { sync401 = false; return { ok: false, status: 401, json: {} }; }
+            const body = JSON.parse(globalThis.__lastBody);
+            return okSyncResponse(body.ops);
+        }
+        return { ok: false, status: 404, json: {} };
+    });
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = async (url, init) => {
+        if (String(url).includes('/api/sync') && !String(url).includes('token') && init.body) {
+            globalThis.__lastBody = init.body;
+        }
+        return realFetch(url, init);
+    };
+
+    await createTransactionOffline({
+        type: 'income', category_id: 1, account_id: 1, amount: '500.00',
+        transaction_date: '2026-12-20T11:00', payment_method: 'cash',
+    });
+
+    const res = await flushOutbox();
+    assert.equal(res.pushed, 1, 'الدفعة نجحت بعد إعادة الإصدار');
+    assert.equal(tokenCalls, 2, 'توكن أُعيد إصداره مرة واحدة');
+
+    globalThis.fetch = realFetch;
+});
+
+test('فشل مؤقت: retry بمهلة تدرّجية — الطابور لا يفرغ بلا تأكيد', async () => {
+    const db = await fresh('a3');
+    calls.length = 0;
+    setResponder((url) => {
+        if (url.includes('/api/sync/token')) {
+            return { ok: true, status: 200, json: { token: 'tok-x' } };
+        }
+        return { ok: false, status: 503, json: {} };
+    });
 
     await createTransactionOffline({
         type: 'expense', category_id: 1, account_id: 1, amount: '20.00',
@@ -87,40 +165,71 @@ test('فشل مؤقت: يبقى retry بمهلة تدرّجية — لا تفر�
 
     const res = await flushOutbox();
     assert.equal(res.pushed, 0);
-    assert.equal(res.failed, 1);
-    assert.equal(res.remaining, 1, 'الأمر باقٍ في الطابور');
+    assert.equal(res.remaining, 1, 'باقٍ في الطابور');
 
     const [op] = await db.outbox.toArray();
-    assert.equal(op.status, 'retry', 'حالة retry');
-    assert.equal(op.attempts, 1, 'محاولة واحدة مسجلة');
-    assert.ok(op.next_attempt_at > new Date().toISOString(), 'مهلة تدرّجية مستقبلية');
+    assert.equal(op.status, 'retry');
+    assert.ok(op.next_attempt_at > new Date().toISOString());
 });
 
-test('422 تحقق: فشل نهائي — لا حلقة محاولات عقيمة', async () => {
-    const db = await resetDB('s3');
+test('conflict: يبقى معلمًا failed لحل المستخدم', async () => {
+    const db = await fresh('a4');
     calls.length = 0;
-    globalThis.__testHttp.setResponder(() => ({ ok: false, status: 422, json: { errors: { category_id: [] } } }));
+    setResponder((url) => {
+        if (url.includes('/api/sync/token')) {
+            return { ok: true, status: 200, json: { token: 'tok-c' } };
+        }
+        const body = JSON.parse(globalThis.__lastBody);
+        return {
+            ok: true, status: 200,
+            json: {
+                verdicts: body.ops.map((o) => ({ op_id: o.op_id, verdict: 'conflict', reason: 'account-not-found' })),
+                changes: {},
+                server_time: '2026-12-20T13:00:00Z',
+            },
+        };
+    });
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = async (url, init) => {
+        if (String(url).includes('/api/sync') && !String(url).includes('token') && init.body) {
+            globalThis.__lastBody = init.body;
+        }
+        return realFetch(url, init);
+    };
 
     await createTransactionOffline({
-        type: 'expense', category_id: 999, account_id: 1, amount: '5.00',
+        type: 'expense', category_id: 1, account_id: 999, amount: '5.00',
         transaction_date: '2026-12-20T08:00', payment_method: 'cash',
     });
 
     const res = await flushOutbox();
-    assert.equal(res.failed, 1);
+    assert.equal(res.pushed, 0);
 
     const [op] = await db.outbox.toArray();
-    assert.equal(op.status, 'failed', 'فشل نهائي مسجّل');
-    assert.equal(op.attempts, 1, 'لا محاولات إضافية بعد 422');
-    assert.equal(op.last_error, 'validation');
+    assert.equal(op.status, 'failed', 'تعارض معلم failed');
+    assert.equal(op.last_error, 'account-not-found');
+
+    globalThis.fetch = realFetch;
 });
 
-test('سيناريو الطائرة: 10 معاملات أوفلاين ثم دفعة يدوية كاملة', async () => {
-    const db = await resetDB('s4');
+test('سيناريو الطائرة الكامل: 10 أوفلاين → دفعة واحدة → 10 في الخادم', async () => {
+    const db = await fresh('a5');
     calls.length = 0;
-    globalThis.__testHttp.setResponder(() => ({ ok: true, status: 200, json: { id: 1 } }));
+    setResponder((url) => {
+        if (url.includes('/api/sync/token')) {
+            return { ok: true, status: 200, json: { token: 'tok-flight' } };
+        }
+        const body = JSON.parse(globalThis.__lastBody);
+        return okSyncResponse(body.ops);
+    });
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = async (url, init) => {
+        if (String(url).includes('/api/sync') && !String(url).includes('token') && init.body) {
+            globalThis.__lastBody = init.body;
+        }
+        return realFetch(url, init);
+    };
 
-    /* أوفلاين: 10 كتابات متتالية (رتل كامل بلا شبكة) */
     for (let i = 0; i < 10; i++) {
         await createTransactionOffline({
             type: i % 3 === 0 ? 'income' : 'expense',
@@ -129,23 +238,27 @@ test('سيناريو الطائرة: 10 معاملات أوفلاين ثم دف�
             payment_method: 'cash',
         });
     }
+    assert.equal(await pendingCount(db), 10, 'عشرة معلقة بلا شبكة');
 
-    assert.equal(await pendingCount(db), 10, 'عشرة معلقة قبل الشبكة');
-    const { pending } = await syncStatus();
-    assert.equal(pending, 10, 'الشريط يعدّ الصادق');
-
-    /* عودة الشبكة: دفعة يدوية واحدة */
     const res = await flushOutbox();
-    assert.equal(res.pushed, 10, 'كلها في الخادم');
+    assert.equal(res.pushed, 10, 'كلها في الخادم بدفعة واحدة');
     assert.equal(res.remaining, 0);
     assert.equal(await pendingCount(db), 0);
-    assert.equal(calls.length, 10, '10 طلبات فعلًا');
+
+    /* طلب الدفعة الواحد حمل العشرة — عقد «الدفعة الواحدة» حرفيًا */
+    const syncCall = calls.find((c) => c.url.includes('/api/sync') && !c.url.includes('token'));
+    const sent = JSON.parse(syncCall.init.body);
+    assert.equal(sent.ops.length, 10);
+
+    globalThis.fetch = realFetch;
 });
 
-test('SYNC_STATUS مصدَّرة بثلاث حالات + onNetworkRestored يربط online', async () => {
+test('SYNC_STATUS + syncStatus: عدادات الشريط صادقة', async () => {
     assert.deepEqual(Object.keys(SYNC_STATUS).sort(), ['error', 'idle', 'syncing']);
+    const db = await fresh('a6');
+    const { pending, failed } = await syncStatus();
+    assert.equal(pending, 0);
+    assert.equal(failed, 0);
 });
 
-/* استعادة fetch الأصلي */
-test.after?.(() => {});
 process.on('exit', () => { globalThis.fetch = originalFetch; });
