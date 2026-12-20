@@ -6,6 +6,9 @@ import { COLORS as C, FONT as F } from '@/shared/lib/theme';
 import { fmtMAD } from '@/shared/lib/format';
 import CategoryPicker from '@/shared/ui/CategoryPicker';
 import { PageHeader, Btn, PlusIcon, IconButton, IcoEdit, IcoDel, StatsBar, ModalShell, ModalSubmit, ConfirmDeleteModal } from '@/shared/ui';
+import { useOnline } from '@/shared/hooks/useOnline';
+import { SyncBar } from '@/pwa/SyncBar';
+import { createTransactionOffline } from '@/offline/transactionWriter';
 
 const PAGE_SIZE = 12;
 const PAYMENT_METHODS = [
@@ -161,7 +164,9 @@ export default function Transactions({ transactions = [], categories = [], accou
         setIsModalOpen(true);
     };
 
-    const handleSubmit = (e) => {
+    const online = useOnline();
+
+    const handleSubmit = async (e) => {
         e.preventDefault();
         /* ★ الوسوم تُرسل كمصفوفة حقيقية */
         const payload = {
@@ -179,6 +184,25 @@ export default function Transactions({ transactions = [], categories = [], accou
                 ? data.tags.split(/[,،]/).map((s) => s.trim()).filter(Boolean)
                 : [],
         };
+
+        /* ★ المرحلة 2 من خطة PWA: أوفلاين = الكتابة عبر Outbox (مسار واحد
+           موحد) — الصف pending في القاعدة المحلية وشريط الحالة يعدّه،
+           وزر «زامن الآن» يدفعه عند توفر الشبكة. التعديل يبقى مسار Inertia
+           (يتطلب الخادم) حتى المرحلة 3. */
+        if (!online && !editing) {
+            try {
+                await createTransactionOffline({
+                    ...payload,
+                    transaction_date: data.transaction_date,
+                });
+                reset();
+                setIsModalOpen(false);
+            } catch (err) {
+                console.error('offline write failed', err);
+            }
+            return;
+        }
+
         const opts = { onSuccess: () => setIsModalOpen(false) };
         if (editing) put(route('transactions.update', editing.id), { ...opts, data: payload });
         else post(route('transactions.store'), { ...opts, data: payload });
@@ -196,6 +220,10 @@ export default function Transactions({ transactions = [], categories = [], accou
         <AuthenticatedLayout>
             <Head title="إدارة المعاملات" />
             <div dir="rtl" className="flex flex-col gap-6">
+                {/* ★ شريط المزامنة — عمليات في الطابور تظهر هنا مع زر «زامن الآن»
+                    (المرحلة 2: دفعة يدوية متعمدة قبل أتمتة المرحلة 3) */}
+                <SyncBar />
+
                 {/* ★ HEADER — نمط موحّد */}
                 <PageHeader
                     title="إدارة المعاملات"
@@ -343,6 +371,18 @@ export default function Transactions({ transactions = [], categories = [], accou
                     <ModalShell open onClose={() => setIsModalOpen(false)}
                         title={editing ? 'تعديل عملية' : 'عملية جديدة'} maxWidth="480px">
                             <form onSubmit={handleSubmit} className="p-5 flex flex-col gap-4">
+                                {/* ★ أوفلاين (المرحلة 2): لافتة داخل النافذة — التصميم
+                                    لا يوحي بأن العملية سجلت في الخادم وهي محلية بعد */}
+                                {!online && !editing && (
+                                    <div className="flex items-center gap-2 px-3 py-2 border text-[0.7rem]"
+                                        style={{ borderColor: `${C.gold}55`, background: `${C.gold}12`, color: C.gold }}>
+                                        <span aria-hidden>⟳</span>
+                                        <span className={F.ar}>
+                                            {editing ? 'التعديل يحتاج اتصالًا — سيبقى متاحًا عند عودة الشبكة' : 'أنت دون اتصال — العملية ستُحفظ محليًا وتُزامن تلقائيًا عند عودة الشبكة'}
+                                        </span>
+                                    </div>
+                                )}
+
                                 {/* TYPE TOGGLE */}
                                 <div className="grid grid-cols-2 gap-2">
                                     {[{ v: 'expense', l: 'مصروف', c: C.red }, { v: 'income', l: 'دخل', c: C.green }].map((o) => (
